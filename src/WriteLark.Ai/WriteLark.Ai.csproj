@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../WriteLark.Core/WriteLark.Core.csproj" />
+    <PackageReference Include="Anthropic" />
+  </ItemGroup>
+</Project>

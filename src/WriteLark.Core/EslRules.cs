@@ -1,0 +1,194 @@
+using System.Text.RegularExpressions;
+using WriteLark.Contracts;
+
+namespace WriteLark.Core;
+
+/// <summary>
+/// Exact rules for mistakes typical of Chinese learners. They answer at once and without a model, and cover what the
+/// small local model tends to miss. A rule belongs here only if it is practically never wrong.
+/// </summary>
+public sealed class EslRules
+{
+    private sealed record Rule(string Id, Regex Pattern, Func<Match, string?> Fix, string Why);
+    private readonly WordBook _book;
+    private readonly List<Rule> _rules = [];
+
+    private const string Pron3 = "he|she|it", Months = "January|February|March|April|May|June|July|August|September|October|November|December",
+        Days = "Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday",
+        Modal = "can|could|will|would|shall|should|may|might|must|can't|cannot|couldn't|won't|wouldn't|shouldn't|don't|doesn't|didn't",
+        Counts = "two|three|four|five|six|seven|eight|nine|ten|many|several|these|those|both|various|a few";
+    private static readonly HashSet<string> Uncountable = [.. "information advice furniture homework equipment luggage baggage knowledge news traffic research software hardware evidence progress feedback vocabulary scenery jewelry machinery cash bread weather".Split(' ')];
+    private static readonly HashSet<string> SamePlural = [.. "people sheep fish deer series species means data media criteria phenomena police cattle aircraft staff works statistics mathematics physics economics politics headquarters percent".Split(' ')];
+    private static readonly HashSet<string> NotVerbs = [.. "also always often never usually sometimes just really only still even almost already not then now all both".Split(' ')];
+
+    public EslRules(WordBook book)
+    {
+        _book = book;
+        Add("although-but", @"\b(?<a>(?:al)?though|even though)\b(?<m>[^.!?;\n]{3,90}?,\s*)but\s+", m => m.Groups["a"].Value + m.Groups["m"].Value, "although 和 but 不能同时用，保留一个即可");
+        Add("because-so", @"(?<=^|[.!?]\s)(?<a>because|since)\b(?<m>[^.!?;\n]{3,90}?,\s*)so\s+(?!that\b|far\b|much\b|many\b)", m => m.Groups["a"].Value + m.Groups["m"].Value, "because 和 so 不能同时用，保留一个即可");
+        Add("be-agree", @"\b(?:am|is|are|was|were)\s+(?<v>agree|disagree)\b", m => m.Groups["v"].Value, "agree 本身是动词，前面不加 be 动词");
+        Add("there-have", @"\bthere\s+(?:have|has)(?=\s+(?<n>\w+))(?!\s+(?:been|to|always|never|not|also|already)\b)", m => Keep(m, "there ") + (m.Groups["n"].Value.ToLowerInvariant() is "a" or "an" or "no" or "one" ? "is" : "are"), "表示\"有\"用 there is / there are");
+        Add("opinion-think", @"\bin my opinion,?\s+I (?:think|believe|feel)(?: that)?\s+", _ => "in my opinion, ", "in my opinion 和 I think 意思重复，保留一个");
+        Add("reason-because", @"\b(?<a>reason(?:s)?\b[^.!?,;\n]{0,60}?\b(?:is|was))\s+because\b", m => m.Groups["a"].Value + " that", "the reason is 后面用 that，不用 because");
+        Add("double-comparative", @"\bmore\s+(?<w>\w+er)\b", m => IsDegree(m, 'r') ? m.Groups["w"].Value : null, "比较级已含\"更\"，不再加 more");
+        Add("double-superlative", @"\bmost\s+(?<w>\w+est)\b", m => IsDegree(m, 't') ? m.Groups["w"].Value : null, "最高级已含\"最\"，不再加 most");
+        Add("explain-me", @"\b(?<v>explain|explained|explains|describe|described|suggest|suggested)\s+(?<p>me|him|us|them)\s+(?=the|a|an|this|that|how|why|what|it|my|your|his|her|our|their)\b(?!that\b)", m => $"{m.Groups["v"].Value} to {m.Groups["p"].Value} ", "这个动词后接人要加 to：explain to sb.");
+        Add("good-in", @"\b(?<a>good|bad|great|excellent|terrible)\s+in\s+(?=math|maths|english|chinese|physics|chemistry|history|science|sports|cooking|playing|singing|writing|speaking|drawing|swimming|programming)", m => m.Groups["a"].Value + " at ", "擅长某事用 be good at");
+        Add("discuss-about", @"\b(?<v>discuss|discussed|discusses|discussing|mention|mentioned|emphasize|emphasized)\s+about\s+", m => m.Groups["v"].Value + " ", "discuss 等是及物动词，后面直接接内容，不加 about");
+        Add("contact-with", @"\b(?<!\b(?:in|into|the|a|no|any|of|have|lost|eye|close|direct|physical|personal|regular|frequent) )(?<v>contact|contacted|contacting)\s+with\s+(?=me|us|him|her|them|you|our|the|my)\b", m => m.Groups["v"].Value + " ", "contact 作动词时直接接人，不加 with");
+        Add("married-with", @"\bmarried\s+with\s+(?=a|an|the|my|his|her|him|me|[A-Z])(?!\w+ (?:kids|children))", _ => "married to ", "与某人结婚用 be married to");
+        Add("responsible-of", @"\bresponsible\s+(?:of|to)\s+(?=the\s+(?:budget|project|design|work|team)|\w+ing\b)|\bresponsible\s+of\s+", _ => "responsible for ", "对某事负责用 be responsible for");
+        Add("depend-of", @"\b(?<v>depend|depends|depended|depending)\s+(?:of|to|in)\s+", m => m.Groups["v"].Value + " on ", "取决于用 depend on");
+        Add("interested-on", @"\binterested\s+(?:on|at|about|with)\s+", _ => "interested in ", "对……感兴趣用 be interested in");
+        Add("attention-on", @"\b(?<a>(?:pay|pays|paid|paying)\s+(?:\w+\s+)?attention)\s+(?:on|at|in)\s+", m => m.Groups["a"].Value + " to ", "注意用 pay attention to");
+        Add("different-with", @"\bdifferent\s+(?:with|as)\s+", _ => "different from ", "与……不同用 different from");
+        Add("in-day", @"\bin\s+(?<d>" + Days + @")\b", m => "on " + m.Groups["d"].Value, "具体某一天前用 on");
+        Add("on-month", @"\bon\s+(?<d>(?:" + Months + @")(?!\s+\d)|(?:19|20)\d\d(?![-/\d]))\b", m => "in " + m.Groups["d"].Value, "年份、月份前用 in");
+        Add("at-day-part", @"\b(?:at|on)\s+the\s+(?<d>morning|afternoon|evening)\b(?!\s+of)", m => "in the " + m.Groups["d"].Value, "上午、下午、晚上用 in the ...");
+        Add("your-welcome", @"\byour\s+(?=welcome\b(?!\s+(?:email|message|letter|gift|page|party|speech|package|kit)))", _ => "you're ", "这里是 you are 的缩写 you're");
+        Add("loose-lose", @"\b(?<!\b(?:the|a|is|are|was|were|too|so|very|some|on|come|cut|let) )loose\s+(?=my|your|his|her|our|their|the|it|weight|money|time|control)\b", _ => "lose ", "lose 是动词\"丢失\"，loose 是形容词\"松的\"");
+        Add("advice-verb", @"\b(?<a>please|will|would|can|could|should|to|kindly)\s+advice\s+(?=me|us|him|her|them|you|on|if|whether|the|how)\b", m => m.Groups["a"].Value + " advise ", "动词\"建议\"是 advise，advice 是名词");
+        Add("very-like", @"\b(?<s>I|we|they|you)\s+very\s+(?<v>like|love|enjoy|want|appreciate|hope|miss|hate)\b", m => $"{m.Groups["s"].Value} really {m.Groups["v"].Value}", "very 不能直接修饰动词，用 really");
+        Add("to-too", @"\b(?<b>is|are|am|was|were|I'm|he's|she's|it's|be|been)\s+to\s+(?<a>tired|late|busy|expensive|difficult|small|big|young|old|heavy|slow|fast|hot|cold|long|short|sick|shy|afraid|weak)\b(?!\s+(?:down|up|age)\b)", m => $"{m.Groups["b"].Value} too {m.Groups["a"].Value}", "表示\"太……\"用 too");
+        Add("weather-whether", @"\b(?<a>know|wonder|ask|asked|sure|decide|see|check|unsure)\s+weather\s+(?=I|he|she|it|we|you|they|the|this|that|or|to|there)\b", m => m.Groups["a"].Value + " whether ", "表示\"是否\"用 whether，weather 是天气");
+        Add("could-of", @"\b(?<a>could|should|would|must|might)\s+of\b(?!\s+course)", m => m.Groups["a"].Value + " have", "应为 have，读音像 of 但不能写成 of");
+        Add("however-comma", @"(?<=^|[.!?;]\s)(?<h>However|Therefore|Moreover|Furthermore|In addition|For example|As a result|In conclusion|On the other hand|Nevertheless|Finally)\s+(?=(?:the|it|he|she|we|they|I|this|these|those|there|you|my|our|his|her|their)\b)", m => m.Groups["h"].Value + ", ", "句首的连接词后面要加逗号", ignoreCase: false);
+        Add("adverb", @"\b(?<v>drives?|drove|speaks?|spoke|works?|worked|listens?|listened|runs?|ran|writes?|wrote|sings?|sang|reads?|plays?|played)\s+(?<x>(?:English|Chinese|very|so|really|too)\s+)*(?<a>careful|quick|slow|good|bad|clear|quiet|beautiful|polite|fluent|happy|serious)(?=\s*(?:[.,;!?]|$|and\b|when\b|because\b|every\b|now\b))",
+            m => Regex.Replace(m.Value, m.Groups["a"].Value + "$", m.Groups["a"].Value switch { "good" => "well", "happy" => "happily", var a => a + "ly" }), "修饰动词要用副词");
+        Add("modal-form", @"\b(?<m>" + Modal + @"|to)\s+(?<x>not\s+|also\s+|always\s+|never\s+)?(?<v>[a-z]+)\b", ModalForm, "情态动词、助动词和 to 后面用动词原形");
+        Add("modal-to", @"\b(?<m>can|could|should|must|may|might)\s+to\s+(?=[a-z]+)", m => m.Groups["m"].Value + " ", "情态动词后直接接动词原形，不加 to");
+        Add("gerund", @"\b(?<a>look(?:ing|s|ed)?\s+forward\s+to|(?:enjoy|avoid|finish|mind|suggest|consider|practice|keep)(?:s|ed|es|ing)?\s+to|(?:am|is|are|was|were|get|got)\s+used\s+to|(?:interested|succeed|succeeded)\s+in|good\s+at|(?:thanks?|thank\s+you)\s+(?:very much\s+)?for|instead\s+of|without)\s+(?<v>[a-z]+)\b", Gerund, "这里后面接动名词 (-ing)");
+        Add("he-verb", @"(?<=^|[.!?;,]\s|\b(?:and|but|because|that|if|when|so|think|thinks|says|said|know|although|while)\s)(?<s>" + Pron3 + @")\s+(?<x>(?:also|always|often|never|usually|sometimes|really|only|still|just)\s+)?(?<v>don't|[a-z]+)\b(?!')", ThirdPerson, "主语是第三人称单数，动词要加 -s / -es");
+        Add("everyone-have", @"\b(?<s>everyone|everybody|someone|somebody|nobody|no one|everything|something|nothing|each of (?:the|my|our|your|these|those) \w+|one of (?:the|my|our|your|his|her|their|these|those) (?:\w+ )?\w+s)\s+(?<v>have|are|were|do|don't)\b(?!\s+\w+ing\s+\w+\s+(?:is|has)\b)",
+            m => Regex.IsMatch(Before(m, 12), @"\b(?:do|does|did|let|make|made|if|can|will|would|should|may)\s+$", RegexOptions.IgnoreCase) ? null : $"{m.Groups["s"].Value} {m.Groups["v"].Value.ToLowerInvariant() switch { "have" => "has", "are" => "is", "were" => "was", "do" => "does", _ => "doesn't" }}", "everyone / each / one of ... 作主语时动词用单数");
+        Add("there-is-many", @"\bthere\s+(?<b>is|was)\s+(?=(?:many|several|two|three|four|five|six|seven|eight|nine|ten|some \w+s|a lot of \w+s|lots of \w+s|a few)\b)", m => Keep(m, "there ") + (m.Groups["b"].Value == "is" ? "are " : "were "), "后面是复数名词，用 there are");
+        Add("plural-noun", @"\b(?<q>" + Counts + @"|one of (?:the|my|our|your|his|her|their|these|those)(?: most \w+)?)\s+(?<n>[a-z]+)(?=\s*(?:[.,;!?]|$)|\s+(?:is|are|was|were|have|has|in|on|at|for|to|of|from|with|and|who|that|which|about|yesterday|today|can|will)\b)", PluralNoun, "这里要用名词复数");
+        Add("uncountable", @"\b(?<n>informations|advices|furnitures|homeworks|equipments|luggages|baggages|knowledges|softwares|hardwares|evidences|feedbacks|sceneries|machineries|researches(?=\s+(?:show|have|on|about)))\b", m => m.Value.ToLowerInvariant() is "sceneries" ? "scenery" : m.Value.ToLowerInvariant() is "machineries" ? "machinery" : m.Value.ToLowerInvariant() is "researches" ? "research" : m.Value[..^1], "这个词不可数，没有复数形式");
+        Add("a-uncountable", @"\b(?:a|an)\s+(?<x>(?:good|bad|nice|great|useful|new|important|beautiful|terrible|big)\s+)?(?<n>weather|information|advice|furniture|homework|equipment|luggage|traffic|progress|feedback|evidence)\b(?!\s+\w*(?:forecast|system|station|session|report|desk|app|form|center|centre|jam|light|bar|assignment|store|loop|meeting|update|channel|vane))", m => m.Groups["x"].Value + m.Groups["n"].Value, "这个名词不可数，前面不加 a / an");
+        Add("childs", @"\bchilds\b", _ => "children", "child 的复数是 children");
+        Add("perfect-ago", @"\b(?<s>I|we|you|they|he|she|it)\s+(?:have|has)\s+(?<v>\w+)(?=[^.!?,;\n]{0,50}\b(?:yesterday|ago|last\s+(?:week|month|year|night)|in\s+(?:19|20)\d\d)\b)(?![^.!?,;\n]{0,50}\bsince\b)", PerfectAgo, "有 yesterday / ago 等明确过去时间，用一般过去时");
+        Add("present-yesterday", @"\b(?<s>I|we|you|they)\s+(?<v>go|come|see|meet|buy|visit|eat|finish|receive|send|call|have|take|watch|play|study|work|talk|write|get|make)\b(?=[^.!?,;\n]{0,50}\b(?:yesterday|last\s+(?:week|month|year|night)|\w+\s+(?:days|weeks|months|years)\s+ago)\b)", m => Regex.IsMatch(Before(m, 14), @"\b(?:did|do|didn't|can|could|if|to|when|let|help)\s+$", RegexOptions.IgnoreCase) ? null : $"{m.Groups["s"].Value} {_book.Past(m.Groups["v"].Value.ToLowerInvariant())}", "有明确的过去时间，动词用过去式");
+        Add("where-is", @"\b(?<a>(?:tell|show|ask|asked|told|know|wonder|remember|understand)(?:\s+(?:me|us|him|her|them))?\s+(?:where|what|who|when|how))\s+(?<b>is|are|was|were)\s+(?<n>(?:the|my|your|his|her|our|their)\s+[a-z]+|it|he|she|they)(?=\s*(?:[.?!]|$))", m => $"{m.Groups["a"].Value} {m.Groups["n"].Value} {m.Groups["b"].Value}", "从句里用陈述语序：主语在前，动词在后");
+        Add("question-mark", @"(?<=^|[.!?]\s+)(?<q>(?:What|When|Where|Who|Why|How|Which|What time|How much|How many \w+|How long|How often)\s+(?:is|are|was|were|do|does|did|can|could|should|would|will|have|has)\b[^.!?\n,]{2,80}|(?:Could|Can|Would|Will|Do|Does|Did|Are|Is|Have|Has)\s+(?:you|he|she|they|we|it|this|that|there|your)\b[^.!?\n]{2,90})\.(?=\s|$)", m => m.Groups["q"].Value + "?", "疑问句末尾用问号", ignoreCase: false);
+        Add("fullwidth", @"(?<=[A-Za-z0-9)""'])\s*(?<p>[，。；：？！])\s*(?=[A-Za-z""'(]|$|\n)", m => m.Groups["p"].Value switch { "，" => ",", "。" => ".", "；" => ";", "：" => ":", "？" => "?", _ => "!" } + (m.Index + m.Length < _text.Length && _text[m.Index + m.Length] != '\n' ? " " : ""), "英文里用半角标点");
+        Add("space-before-comma", @"(?<=[a-z])\s+(?<p>[,;])\s*(?=[a-z])", m => m.Groups["p"].Value + " ", "逗号前不空格，逗号后空一格");
+        Add("lower-i", @"(?<=^|\s)i(?=\s|'|’)", _ => "I", "\"我\"永远大写为 I", ignoreCase: false);
+    }
+
+    [ThreadStatic] private static string _text = "";
+    private static string Before(Match m, int n) => _text.Substring(Math.Max(0, m.Index - n), m.Index - Math.Max(0, m.Index - n));
+    private static string Keep(Match m, string lower) => char.IsUpper(m.Value[0]) ? char.ToUpperInvariant(lower[0]) + lower[1..] : lower;
+    private void Add(string id, string pattern, Func<Match, string?> fix, string why, bool ignoreCase = true) =>
+        _rules.Add(new Rule(id, new Regex(pattern, (ignoreCase ? RegexOptions.IgnoreCase : 0) | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200)), fix, why));
+
+    public List<Issue> Check(string text)
+    {
+        var found = new List<Issue>();
+        foreach (var rule in _rules)
+        {
+            _text = text;
+            try
+            {
+                foreach (Match m in rule.Pattern.Matches(text))
+                {
+                    if (rule.Fix(m) is not { } fix) continue;
+                    if (m.Length > 0 && char.IsUpper(m.Value[0]) && fix.Length > 0 && char.IsLower(fix[0])) fix = char.ToUpperInvariant(fix[0]) + fix[1..];
+                    if (fix == m.Value) continue;
+                    var issue = Trim(m.Index, m.Value, fix);
+                    found.Add(new Issue(issue.Start, issue.Old.Length, IssueKind.Grammar, rule.Id, issue.Old, [new Fix(issue.New, _book.Gloss(issue.New))], rule.Why, "rules"));
+                }
+            }
+            catch (RegexMatchTimeoutException) { }
+        }
+        return found;
+    }
+
+    /// <summary>Keeps only the words that change, at word borders, so that the underline is as short as possible.</summary>
+    internal static (int Start, string Old, string New) Trim(int start, string old, string fix)
+    {
+        var a = 0; while (a < old.Length && a < fix.Length && old[a] == fix[a]) a++;
+        while (a > 0 && !(char.IsWhiteSpace(old[a - 1]) && a <= old.Length)) a--;
+        var b = 0; while (b < old.Length - a && b < fix.Length - a && old[^(b + 1)] == fix[^(b + 1)]) b++;
+        while (b > 0 && !char.IsWhiteSpace(old[^b])) b--;
+        var o = old[a..^b]; var n = fix[a..^b];
+        if (o.Length > 0 && !string.IsNullOrWhiteSpace(o)) { if (n.Length > 0 || b > 0) { var t = 0; while (t < o.Length && t < n.Length && char.IsWhiteSpace(o[^(t + 1)]) && o[^(t + 1)] == n[^(t + 1)]) t++; return (start + a, o[..^t], n[..^t]); } return (start + a, o, n); }
+        // Pure insertion: mark the following word, "student" -> "a student".
+        var rest = old[a..]; var word = Regex.Match(rest, @"^\s*\S+").Value;
+        if (word.Length == 0) return (start, old, fix);
+        return (start + a, word, fix[a..(fix.Length - (rest.Length - word.Length))]);
+    }
+
+    private bool IsDegree(Match m, char kind)
+    {
+        var w = m.Groups["w"].Value.ToLowerInvariant();
+        return _book.Find(w) is { Lemma.Length: > 0 } e && _book.Find(e.Lemma)?.Forms.GetValueOrDefault(kind) == w && w is not ("latter" or "interest" or "other");
+    }
+
+    private bool IsVerb(string w) => _book.Find(w) is { } e && e.Is('v') && e.Lemma.Length == 0;
+
+    private string? ModalForm(Match m)
+    {
+        string modal = m.Groups["m"].Value.ToLowerInvariant(), v = m.Groups["v"].Value; var low = v.ToLowerInvariant();
+        if (low is "is" or "was" or "has" or "does" && modal == "to") return null;
+        if (_book.Find(low) is not { Lemma.Length: > 0 } e || _book.Find(e.Lemma) is not { } b || !b.Is('v') || e.Lemma == low) return null;
+        var third = b.Forms.GetValueOrDefault('3') == low; var past = b.Forms.GetValueOrDefault('p') == low; var ing = b.Forms.GetValueOrDefault('i') == low;
+        if (modal == "to")
+        {   // "to schools", "to left", "looking forward to seeing": only clear verb forms after verbs that take "to do"
+            if (!past || low == b.Word || e.Is('n') || e.Is('a') || !Regex.IsMatch(Before(m, 16), @"\b(?:want|wants|wanted|need|needs|have|has|had|going|like|try|tried|decided|hope|plan)\s+$", RegexOptions.IgnoreCase)) return null;
+        }
+        else if (!(third || past && low != b.Word && low is not ("left" or "found") || ing && modal is not ("will" or "may") && !e.Is('n'))) return null;
+        if (modal is "will" or "may" or "might" or "can" or "must" && m.Groups["m"].Value != modal && Before(m, 2).Trim().Length > 0) return null;  // names: Will, May
+        if (low is "found" or "ground" or "wound" or "saw" && modal == "to") return null;
+        return $"{m.Groups["m"].Value} {m.Groups["x"].Value}{e.Lemma}";
+    }
+
+    private string? Gerund(Match m)
+    {
+        var lead = m.Groups["a"].Value; var v = m.Groups["v"].Value.ToLowerInvariant(); var entry = _book.Find(v);
+        var drop = Regex.IsMatch(lead, @"^(?:enjoy|avoid|finish|mind|suggest|consider|practice|keep)", RegexOptions.IgnoreCase);
+        if (!IsVerb(v) || v is "be" && !lead.EndsWith("to", StringComparison.OrdinalIgnoreCase)) return null;
+        var after = _text[(m.Index + m.Length)..];
+        // "good at work", "without help", "thanks for help": a noun unless an object follows
+        if (!drop && entry!.Is('n') && !Regex.IsMatch(after, @"^\s+(?:me|us|him|them|you|it|the|a|an|my|your|our|his|her|their|with you|from you|early|up|novels|books|this|that)\b", RegexOptions.IgnoreCase)) return null;
+        if (!drop && (entry!.Is('a') || entry.Is('i') || entry.Is('p'))) { if (v is not ("clean" or "open" or "live")) return null; }
+        if (Regex.IsMatch(lead, @"^keep\w*\s+to$", RegexOptions.IgnoreCase)) return null;
+        return (drop ? Regex.Replace(lead, @"\s+to$", "", RegexOptions.IgnoreCase) : lead) + " " + _book.Ing(v);
+    }
+
+    private string? ThirdPerson(Match m)
+    {
+        var v = m.Groups["v"].Value; var low = v.ToLowerInvariant(); var s = m.Groups["s"].Value; var x = m.Groups["x"].Value;
+        if (NotVerbs.Contains(low)) return null;
+        // "suggest that he take", "make it work", "if it be"
+        if (Regex.IsMatch(Before(m, 60), @"\b(?:suggest|recommend|insist|require|request|demand|propose|essential|important|necessary|vital|ask|advise|let|make|made|help|helped|see|saw|watch|have|had|did|does|do|will|would|can|could|should|may|might|must)\w*\b[^.!?;,]*$", RegexOptions.IgnoreCase)
+            && !Regex.IsMatch(Before(m, 6), @"(?:^|[.!?,;]\s|and\s|but\s|so\s)$")) return null;
+        if (Regex.IsMatch(Before(m, 40), @"\b(?:did|does|will|would|can|could|should|may|might|must|let|make|made|to)\b[^.!?;]*$", RegexOptions.IgnoreCase) && Regex.IsMatch(Before(m, 5), @"(?:and|or)\s$")) return null;
+        if (low == "don't") return $"{s} {x}doesn't";
+        if (low is "have" or "do" or "go" or "make" or "help" or "require") return $"{s} {x}{_book.Third(low)}";
+        var e = _book.Find(low);
+        if (e is null || !IsVerb(low) || e.Is('i') || e.Is('a') || e.Is('r') || e.Is('x') || e.Forms.GetValueOrDefault('p') == low) return null;
+        if (low is "can" or "will" or "may" or "must" or "might" or "shall" or "need" or "dare" or "be") return null;
+        return $"{s} {x}{_book.Third(low)}";
+    }
+
+    private string? PluralNoun(Match m)
+    {
+        var n = m.Groups["n"].Value; var low = n.ToLowerInvariant(); var q = m.Groups["q"].Value.ToLowerInvariant();
+        if (SamePlural.Contains(low) || Uncountable.Contains(low) || _book.Find(low) is not { } e) return null;
+        if (!e.Is('n') || e.Lemma.Length > 0 || low.EndsWith('s') || !e.Forms.TryGetValue('s', out var plural) || plural == low) return null;
+        // "these are", "many in", "both work", "several have", "those left"
+        if (e.Is('i') || e.Is('r') || e.Is('p') || e.Is('x') || e.Is('c') || e.Is('m')) return null;
+        if (q is "both" or "those" or "these" or "many" or "several" && e.Is('v') && !Regex.IsMatch(low, "^(?:book|method|student|paper|question|factor|result|reason|problem|study|test|plan|project|report|picture|phone|letter|house|room|name|place|point|word|group|model|sample|experience|answer|change|issue|program|step|task|value|view|rule|color|colour|idea|car|friend|company)$")) return null;
+        if (q.StartsWith("one of") && e.Is('a') && !e.Is('n')) return null;
+        if (Regex.IsMatch(Before(m, 8), @"\b(?:at|chapter|page|step|part|section|table|figure|unit|room|the)\s+$", RegexOptions.IgnoreCase) && q.Length < 6 && q != "many") return null;
+        return $"{m.Groups["q"].Value} {plural}";
+    }
+
+    private string? PerfectAgo(Match m)
+    {
+        var v = m.Groups["v"].Value.ToLowerInvariant(); var e = _book.Find(v);
+        if (e is null || e.Lemma.Length == 0) return null;
+        var b = _book.Find(e.Lemma);
+        return b is not null && (b.Forms.GetValueOrDefault('d') == v || b.Forms.GetValueOrDefault('p') == v) ? $"{m.Groups["s"].Value} {_book.Past(e.Lemma)}" : null;
+    }
+}

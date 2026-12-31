@@ -1,0 +1,140 @@
+using System.Text.RegularExpressions;
+using WriteLark.Contracts;
+
+namespace WriteLark.Core;
+
+/// <summary>Replace Length characters at Start by Text.</summary>
+public sealed record Edit(int Start, int Length, string Old, string Text);
+
+/// <summary>Turns "before / after" into single changes, and explains each of them in Chinese.</summary>
+public static partial class Edits
+{
+    [GeneratedRegex(@"\\?[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*|\s+|.", RegexOptions.Singleline)] private static partial Regex Token();
+
+    /// <summary>Smallest word-level changes that turn a into b. Neighbouring changes separated by one space become one.</summary>
+    public static List<Edit> Diff(string a, string b)
+    {
+        var x = Token().Matches(a).Select(m => m.Value).ToArray(); var y = Token().Matches(b).Select(m => m.Value).ToArray();
+        int head = 0; while (head < x.Length && head < y.Length && x[head] == y[head]) head++;
+        int tail = 0; while (tail < x.Length - head && tail < y.Length - head && x[^(tail + 1)] == y[^(tail + 1)]) tail++;
+        int n = x.Length - head - tail, m = y.Length - head - tail;
+        if (n == 0 && m == 0) return [];
+        if ((long)n * m > 4_000_000) { var s = string.Concat(x[..head]).Length; var o = string.Concat(x[head..^tail]); return [new Edit(s, o.Length, o, string.Concat(y[head..^tail]))]; }
+        var lcs = new int[n + 1, m + 1];
+        for (var i = n - 1; i >= 0; i--) for (var j = m - 1; j >= 0; j--)
+            lcs[i, j] = x[head + i] == y[head + j] ? lcs[i + 1, j + 1] + (string.IsNullOrWhiteSpace(x[head + i]) ? 1 : 4) : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
+        var raw = new List<(int Start, string Old, string New)>(); var at = string.Concat(x[..head]).Length;
+        string old = "", neu = ""; var from = at; int p = 0, q = 0;
+        void Flush() { if (old.Length + neu.Length > 0) raw.Add((from, old, neu)); old = neu = ""; }
+        while (p < n || q < m)
+        {
+            if (p < n && q < m && x[head + p] == y[head + q]) { Flush(); at += x[head + p].Length; from = at; p++; q++; }
+            else if (q >= m || p < n && lcs[p + 1, q] >= lcs[p, q + 1]) { old += x[head + p]; at += x[head + p].Length; p++; }
+            else { neu += y[head + q]; q++; }
+        }
+        Flush();
+        var merged = new List<(int Start, string Old, string New)>();
+        foreach (var e in raw)
+        {
+            if (merged.Count > 0 && merged[^1] is var l && a[(l.Start + l.Old.Length)..e.Start] is " " && (l.Old.Trim().Length == 0 || e.Old.Trim().Length == 0 || l.New.Trim().Length == 0 || e.New.Trim().Length == 0))
+                merged[^1] = (l.Start, l.Old + " " + e.Old, l.New + " " + e.New);
+            else merged.Add(e);
+        }
+        // Two insertions around one word would claim the same word: join them.
+        while (true)
+        {
+            var result = merged.Select(e => Anchor(a, e.Start, e.Old, e.New)).ToList();
+            var clash = Enumerable.Range(1, Math.Max(0, result.Count - 1)).FirstOrDefault(i => result[i].Start < result[i - 1].Start + result[i - 1].Length || result[i].Start == result[i - 1].Start);
+            if (clash == 0) return result;
+            var (l, r) = (merged[clash - 1], merged[clash]); var between = a[(l.Start + l.Old.Length)..r.Start];
+            merged[clash - 1] = (l.Start, l.Old + between + r.Old, l.New + between + r.New); merged.RemoveAt(clash);
+        }
+    }
+
+    /// <summary>A pure insertion gets the following (or previous) word, so that there is something to underline.</summary>
+    private static Edit Anchor(string a, int start, string old, string neu)
+    {
+        while (old.Length > 0 && neu.Length > 0 && char.IsWhiteSpace(old[0]) && old[0] == neu[0]) { start++; old = old[1..]; neu = neu[1..]; }
+        while (old.Length > 0 && neu.Length > 0 && char.IsWhiteSpace(old[^1]) && old[^1] == neu[^1]) { old = old[..^1]; neu = neu[..^1]; }
+        if (old.Trim().Length > 0) return new Edit(start, old.Length, old, neu);
+        var end = start + old.Length;
+        var punctuation = neu.TrimStart().Length > 0 && !char.IsLetterOrDigit(neu.TrimStart()[0]) && neu.TrimStart()[0] is not ('(' or '"' or '“' or '\\' or '$');
+        if (punctuation || end >= a.Length || Regex.Match(a[end..], @"^\s*[\p{L}\p{N}]+") is not { Success: true } next)
+        {
+            var word = Regex.Match(a[..start], @"[\p{L}\p{N}'’\-]+$|\S$");
+            return word.Success ? new Edit(word.Index, end - word.Index, a[word.Index..end], word.Value + neu) : new Edit(start, old.Length, old, neu);
+        }
+        return new Edit(start, old.Length + next.Length, a[start..(end + next.Length)], neu + next.Value);
+    }
+
+    public static string Apply(string text, IEnumerable<Edit> edits)
+    {
+        foreach (var e in edits.OrderByDescending(e => e.Start)) text = text.Remove(e.Start, e.Length).Insert(e.Start, e.Text);
+        return text;
+    }
+
+    private static readonly HashSet<string> Articles = ["a", "an", "the"];
+    private static readonly HashSet<string> Prepositions = [.. "in on at to for of with by from about into onto over under between among through during against within without as than off out up".Split(' ')];
+    private static readonly HashSet<string> Be = ["am", "is", "are", "was", "were", "be", "been", "being"];
+    private static readonly HashSet<string> Aux = [.. "do does did have has had will would can could should".Split(' ')];
+
+    /// <summary>Kind, rule id and a one-line Chinese reason for a correction made by a model.</summary>
+    public static (IssueKind Kind, string Rule, string Why) Explain(string old, string neu, WordBook book)
+    {
+        static string[] W(string s) => Regex.Matches(s, @"[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*").Select(m => m.Value).ToArray();
+        var ow = W(old); var nw = W(neu); var a = ow.Select(w => w.ToLowerInvariant()).ToList(); var b = nw.Select(w => w.ToLowerInvariant()).ToList();
+        if (ow.SequenceEqual(nw)) return (IssueKind.Grammar, "punctuation", "标点或空格需要调整");
+        if (a.SequenceEqual(b)) return (IssueKind.Grammar, "capital", "大小写：句首、专有名词和 I 要大写");
+        if (a.Count == b.Count + 1 && a.Zip(a.Skip(1)).Any(p => p.First == p.Second)) return (IssueKind.Grammar, "repeat", "单词重复了");
+        var gone = a.Except(b).ToList(); var came = b.Except(a).ToList();
+        if (gone.Count + came.Count > 0 && gone.Concat(came).All(Articles.Contains))
+            return (IssueKind.Grammar, "article", came.Count == 0 ? "这里不需要冠词" : gone.Count > 0 ? "冠词用错：元音音素前用 an，特指用 the" : came[0] == "the" ? "特指的事物前加 the" : "可数名词单数前要加冠词 a / an");
+        if (gone.Count <= 1 && came.Count <= 1 && gone.Concat(came).Any() && gone.Concat(came).All(Prepositions.Contains))
+            return (IssueKind.Grammar, "preposition", came.Count == 0 ? $"这里不需要介词 {gone[0]}" : gone.Count == 0 ? $"这里要加介词 {came[0]}" : $"固定搭配：这里用 {came[0]}，不用 {gone[0]}");
+        if (gone.Count == 1 && came.Count == 1)
+        {
+            string o = gone[0], n = came[0]; var eo = book.Find(o); var en = book.Find(n);
+            if (Be.Contains(o) && Be.Contains(n)) return (IssueKind.Grammar, "agreement", n is "was" or "were" && o is "is" or "are" or "am" ? "时态：这里说的是过去的事" : "be 动词要和主语的单复数一致");
+            string lo = book.BaseOf(o), ln = book.BaseOf(n);
+            if (eo is null && !o.Contains('\'')) return (IssueKind.Spelling, "spelling", "拼写错误");
+            if (lo == ln || lo == n || ln == o)
+            {
+                var root = book.Find(lo == n ? n : ln); char kind = ' ';
+                if (root is not null) foreach (var (k, f) in root.Forms) if (f == n && k is '3' or 's' or 'p' or 'd' or 'i') { if (f == n) { kind = k; if (k != 's' || root.Is('n') && !root.Is('v')) break; } }
+                if (n == root?.Word.ToLowerInvariant())
+                    return root.Forms.GetValueOrDefault('s') == o && root.Is('n') && !root.Is('v') ? (IssueKind.Grammar, "number", "这里用名词单数") : (IssueKind.Grammar, "verb-form", "这里用原形");
+                if (kind is '3' or 's' && en is not null && en.Is('n') != en.Is('v')) kind = en.Is('n') ? 's' : '3';
+                return kind switch
+                {
+                    '3' => (IssueKind.Grammar, "agreement", root!.Is('n') ? "要和主语 / 数量一致，加 -s" : "主语是第三人称单数，动词要加 -s / -es"),
+                    's' => (IssueKind.Grammar, "number", "这里用名词复数"),
+                    'p' => (IssueKind.Grammar, "tense", "时态：这里用过去式"),
+                    'd' => (IssueKind.Grammar, "tense", "这里用过去分词"),
+                    'i' => (IssueKind.Grammar, "verb-form", "这里用动词的 -ing 形式"),
+                    _ => (IssueKind.Grammar, "word-form", "词形不对")
+                };
+            }
+            if (n.EndsWith("ly") && n.StartsWith(o[..Math.Min(3, o.Length)])) return (IssueKind.Grammar, "word-form", "修饰动词或形容词要用副词");
+            if (o.Length > 3 && n.Length > 3 && o[..3] == n[..3] && eo is not null && en is not null) return (IssueKind.Grammar, "word-form", "词性或词义不对，两个词容易混淆");
+            if (Aux.Contains(o) && Aux.Contains(n)) return (IssueKind.Grammar, "agreement", "助动词要和主语、时态一致");
+            if (Distance(o, n) <= 2) return (IssueKind.Grammar, "confusable", "两个词形近或音近，意思不同");
+            return (IssueKind.Grammar, "word-choice", "这里用词不当");
+        }
+        if (came.Count == 0) return (IssueKind.Grammar, "extra", $"多余的词：{string.Join(' ', gone)}");
+        if (gone.Count == 0) return (IssueKind.Grammar, "missing", $"缺少 {string.Join(' ', came)}");
+        if (came.Contains("to") && gone.Count <= 1) return (IssueKind.Grammar, "verb-form", "这里用不定式 to + 动词原形");
+        if (a.Order().SequenceEqual(b.Order())) return (IssueKind.Grammar, "order", "语序需要调整");
+        return (IssueKind.Grammar, "phrase", "这样表达更合乎语法");
+    }
+
+    public static int Distance(string a, string b)
+    {
+        var d = new int[b.Length + 1]; for (var j = 0; j <= b.Length; j++) d[j] = j;
+        for (var i = 1; i <= a.Length; i++)
+        {
+            var prev = d[0]; d[0] = i;
+            for (var j = 1; j <= b.Length; j++) { var t = d[j]; d[j] = Math.Min(Math.Min(d[j] + 1, d[j - 1] + 1), prev + (a[i - 1] == b[j - 1] ? 0 : 1)); prev = t; }
+        }
+        return d[b.Length];
+    }
+}

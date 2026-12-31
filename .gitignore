@@ -1,0 +1,11 @@
+bin/
+obj/
+data/
+artifacts/
+publish/
+.vs/
+*.user
+*.log
+__pycache__/
+*_wpftmp.csproj
+/HANDOFF.md
