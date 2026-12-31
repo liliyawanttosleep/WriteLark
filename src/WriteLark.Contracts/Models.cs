@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace WriteLark.Contracts;
 
 public enum IssueKind { Spelling, Grammar, Style }
-public enum WritingMode { General, Chat, Email, Business, Job, Essay, Academic, Social }
+public enum WritingMode { General, Chat, Email, Business, Job, Essay, Academic, Social, Article }
 
 /// <param name="Gloss">Short Chinese meaning of the corrected word; empty when a gloss would not help (articles, commas...).</param>
 public sealed record Fix(string Text, string Gloss = "");
@@ -32,7 +32,7 @@ public static class Modes
     {
         [WritingMode.General] = ("通用", 50), [WritingMode.Chat] = ("朋友聊天", 15), [WritingMode.Email] = ("日常邮件", 40),
         [WritingMode.Business] = ("商务 / 正式邮件", 70), [WritingMode.Job] = ("求职 / 申请文书", 80), [WritingMode.Essay] = ("课程作业 / 报告", 75),
-        [WritingMode.Academic] = ("学术写作", 75), [WritingMode.Social] = ("社交媒体 / 公开帖子", 30),
+        [WritingMode.Academic] = ("学术写作", 75), [WritingMode.Social] = ("社交媒体 / 公开帖子", 30), [WritingMode.Article] = ("文章 / 创作", 45),
     };
     public static string NameOf(WritingMode m) => All[m].Name;
     public static int DefaultLevel(WritingMode m) => All[m].Level;

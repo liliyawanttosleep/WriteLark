@@ -111,7 +111,8 @@ public sealed class WriterView : Grid
     private void OnText() { if (_shown is { } s && (s.Start + s.Text.Length > Editor.Text.Length || string.CompareOrdinal(Editor.Text, s.Start, s.Text, 0, s.Text.Length) != 0)) Back(); }
     /// <summary>A previewed rewrite that was not applied yet: "put back" means it too.</summary>
     public void TakePreview() { if (_take is { } take) take(); }
-    private Action? _take;
+    private Action? _takeNow; private Action? _take { get => _takeNow; set { _takeNow = value; Previewing?.Invoke(value is not null); } }
+    public event Action<bool>? Previewing;
     public void Say(string text) { Back(); _side.Children.Insert(0, Make.Card(Make.Label(text, 14, "SpellBrush"), 12).Gap(bottom: 10)); }
     private void Back() { _shown = null; _take = null; _showingResult = false; ShowIssues(); }
 
@@ -149,19 +150,21 @@ public sealed class WriterView : Grid
         {
             var on = r.Changes.Select(_ => true).ToArray(); var body = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 23 }.Res(TextBlock.ForegroundProperty, Make.Text1);
             var clean = false;
+            // Long parts without a change are folded, so that the changes are close together.
+            static string Fold(string s, bool head, bool tail) => s.Length < 260 ? s : (head ? s[..90] : "") + " ⋯ " + (tail ? s[^90..] : "");
             void Draw()
             {
                 body.Inlines.Clear(); var pos = 0;
                 if (clean) { body.Inlines.Add(new Run(Edits.Apply(text, r.Changes.Where((_, k) => on[k])))); return; }
                 foreach (var (c, k) in r.Changes.Select((c, k) => (c, k)))
                 {
-                    if (c.Start > pos) body.Inlines.Add(new Run(text[pos..c.Start]));
+                    if (c.Start > pos) body.Inlines.Add(new Run(Fold(text[pos..c.Start], pos > 0, true)));
                     var span = new System.Windows.Documents.Span { Cursor = Cursors.Hand, ToolTip = on[k] ? "点一下保留原文" : "点一下采用修改" };
                     if (c.Old.Length > 0) span.Inlines.Add(new Run(c.Old) { Foreground = Make.Brush(on[k] ? Make.Text3 : Make.Text1), TextDecorations = on[k] ? TextDecorations.Strikethrough : null });
                     if (c.Text.Length > 0) span.Inlines.Add(new Run((on[k] && c.Old.Length > 0 && !char.IsWhiteSpace(c.Old[^1]) ? " " : "") + c.Text) { Foreground = Make.Brush(on[k] ? "LarkBrush" : Make.Text3), FontWeight = on[k] ? FontWeights.SemiBold : FontWeights.Normal, TextDecorations = on[k] ? null : TextDecorations.Strikethrough });
                     span.MouseLeftButtonUp += (_, _) => { on[k] = !on[k]; Draw(); }; body.Inlines.Add(span); pos = c.Start + c.Length;
                 }
-                if (pos < text.Length) body.Inlines.Add(new Run(text[pos..]));
+                if (pos < text.Length) body.Inlines.Add(new Run(Fold(text[pos..], true, false)));
             }
             Draw();
             _side.Children.Add(Make.Label($"{r.Changes.Count} 处修改 · {r.Engine}", 14, Make.Text1, true).Gap(bottom: 4)); _side.Children.Add(Make.Label("点某处可以保留原文", 12, Make.Text3).Gap(bottom: 8));

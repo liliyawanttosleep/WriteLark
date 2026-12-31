@@ -56,6 +56,8 @@ public static class SceneDetector
         var items = Count(text, @"(?:^|\n)\s*(?:[-–•*]\s*)?(?!I\b)(?:[A-Z][a-z]+ed|Led|Built|Wrote|Won|Ran|Made|Taught|Cut|Drew|Held|Familiar (?:with|to)|Proficient in|Skilled in|Responsible for|Know)\b[^\n]{8,}");
         var heads = Count(text, @"(?:^|\n)\s*(?:education|(?:work |internship |project |research )?experiences?|projects?|(?:technical |language )?skills?|awards?(?: and honou?rs)?|honou?rs|certificates?|languages?)\s*:?\s*(?=\n|$)") + Count(text, @"\b(?:GPA|B\.?(?:Eng|Sc|A)\b|M\.?(?:Eng|Sc)\b|Bachelor of|Master of|CET-?[46]|IELTS|TOEFL)\b");
         if (items >= 2 && heads >= 1 || items >= 3 || heads >= 3) return (WritingMode.Job, 4);
+        // A referee report, or an answer to one.
+        if (Count(text, @"\b(?:referee|reviewer|the manuscript|the authors?|major (?:revision|comments|concerns)|minor (?:revision|comments|concerns)|resubmi\w+|robustness|identification strategy|the main claim|this (?:paper|submission)|the literature|causal|confound\w*)\b") >= 3 && !Regex.IsMatch(text, @"^\s*(?:dear|hi|hello)\b", RegexOptions.IgnoreCase)) return (WritingMode.Academic, 6);
         var scores = new Dictionary<WritingMode, int>
         {
             [WritingMode.Academic] = Math.Min(3, Count(text, @"\\(?:cite|ref|section|begin)|\bet al\.|\[\d+\]|\(\w+,? \d{4}\)")) * 2 + Math.Min(4, Count(text, @"\b(?:we propose|in this (?:paper|study|article)|our (?:results|findings|method|model|experiments)|hypothes[ie]s|p\s?[<=]\s?0?\.\d+|statistically significant|previous (?:studies|work|research)|literature|methodology|dataset|baseline|estimator|regression|theorem|participants were|state-of-the-art)\b")) + (Count(text, @"^\s*(?:Abstract|Introduction|Methods?|Results|Discussion|References)\s*$|\babstract\b[:.—-]") > 0 ? 2 : 0),
@@ -66,7 +68,9 @@ public static class SceneDetector
             [WritingMode.Social] = Math.Min(3, Count(text, @"(?<!\w)#\w+") * 2),
         };
         var best = scores.MaxBy(s => s.Value);
-        return best.Value >= 2 ? (best.Key, best.Value) : null;
+        if (best.Value >= 2) return (best.Key, best.Value);
+        // An article or a story: long, in paragraphs, with people who speak or an "I" who tells.
+        return words >= 180 && Count(text, @"\n") >= 2 && Count(text, @"[""”]\s+(?:he|she|I|they)\s+(?:said|says|asked)|\b(?:he|she|I|they) (?:said|says|asked|told)\b|\b(?:once|one (?:morning|evening|day)|stories|story)\b") >= 2 ? (WritingMode.Article, 2) : null;
     }
 
     private static Tone Mail(string text, FieldContext context, string why)

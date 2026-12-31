@@ -33,7 +33,7 @@ public sealed class Engine : IAsyncDisposable
         Models = new ModelStore(paths, settings);
         Local = new LocalModel(paths.Llama, () => Models.File) { Shared = App.IsTrial && Environment.GetEnvironmentVariable("WRITELARK_TRIAL_MODEL") is { Length: > 0 } at && at.StartsWith("http://127.0.0.1:", StringComparison.Ordinal) ? at : null, Enabled = settings.Current.Deep || settings.Current.Completion, IdleMinutes = settings.Current.ModelIdleMinutes };
         Checker = new Checker(_harper, Book, new SkipTracker(), Local, File.ReadAllText(paths.ExtraWords).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) { Personal = Words(settings.Current) };
-        Assistant = new Assistant(Local, Cloud, settings.Cloud) { Corrector = CorrectAsync };
+        Assistant = new Assistant(Local, Cloud, settings.Cloud) { Corrector = CorrectAsync, Kept = (doc, word) => Checker!.Skips.IsKept(doc, word) };
         settings.Changed += (a, b) =>
         {
             Local.Enabled = b.Deep || b.Completion; Local.IdleMinutes = b.ModelIdleMinutes;

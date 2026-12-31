@@ -50,6 +50,8 @@ public sealed class QuickPanel : FluentWindow
         var g = new Grid(); g.RowDefinitions.Add(new() { Height = GridLength.Auto }); g.RowDefinitions.Add(new()); g.RowDefinitions.Add(new() { Height = GridLength.Auto });
         g.Children.Add(new TitleBar { Title = Title, ShowMaximize = false, ShowMinimize = false }); writer.Margin = new Thickness(16, 6, 16, 4); g.Children.Add(writer.At(1));
         var foot = Make.Row(Make.Act("放回原处", async () => { writer.TakePreview(); var t = writer.Editor.Text; Hide(); if (putBack is null || !await putBack(t)) { Clipper.Set(t); AppLog.Note("put back failed"); Show(); writer.Say("没有放回：原文已经变了或不能修改。结果已复制，可以自己粘贴（Ctrl+V）。"); return; } Close(); }, SymbolRegular.ArrowReply24, true, "用现在的文字替换刚才选中的部分"), Make.Act("复制", () => { Clipper.Set(writer.Editor.Text); Close(); }), Make.Act("关闭", Close));
+        // A rewrite that is only previewed: the button says that it is taken too.
+        writer.Previewing += on => ((Wpf.Ui.Controls.Button)foot.Children[0]).Content = on ? "应用改写并放回" : "放回原处";
         if (putBack is null) ((Wpf.Ui.Controls.Button)foot.Children[0]).IsEnabled = false; foot.Margin = new Thickness(16, 4, 16, 6); g.Children.Add(foot.At(2)); Content = g;
         PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape && !e.Handled && writer.Editor.Ghost.Length == 0) Close(); };
         Loaded += (_, _) => { Activate(); writer.Editor.Box.Focus(); if (!engine.Active(context)) _ = writer.Editor.CheckAsync(true); };

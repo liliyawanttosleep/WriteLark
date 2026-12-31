@@ -25,6 +25,8 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
 
     /// <summary>(text, document) Corrects mistakes with the checker before a rewrite: the model improves style well, but copies some errors.</summary>
     public Func<string, string, CancellationToken, Task<string>>? Corrector { get; init; }
+    /// <summary>Did the user ask to leave this word alone in this document?</summary>
+    public Func<string, string, bool>? Kept { get; init; }
 
     /// <summary>
     /// Line by line, so that paragraphs, lists and headings stay what they are. Each answer is compared with the original; one that lost
@@ -41,9 +43,12 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
             try { (results[k], warnings[k]) = await OneAsync(l.Text).ConfigureAwait(false); } finally { three.Release(); }
             progress?.Report((double)Interlocked.Increment(ref done) / lines.Count);
         })).ConfigureAwait(false);
-        var changes = new List<Edit>(); for (var k = 0; k < lines.Count; k++) changes.AddRange(Edits.Diff(lines[k].Text, results[k]).Select(e => e with { Start = e.Start + lines[k].Start }));
+        var changes = new List<Edit>(); for (var k = 0; k < lines.Count; k++) changes.AddRange(Edits.Diff(lines[k].Text, results[k]).Where(e => !(Kept is not null && e.Old.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(w => Kept(doc, w.Trim(',', '.', '!', '?', ';', ':', '"')))) && !Lowered(e)).Select(e => e with { Start = e.Start + lines[k].Start }));
         // Part of a sentence stays one: "students discuss" gets no full stop.
         return new RewriteResult(Edits.Apply(text, changes), changes, warnings.SelectMany(w => w).Distinct().ToList(), EngineName);
+
+        // Casual is not careless: a capital that was there stays.
+        static bool Lowered(Edit e) => e.Old != e.Text && e.Old.Equals(e.Text, StringComparison.OrdinalIgnoreCase) && e.Old.FirstOrDefault(char.IsLetter) is var c && char.IsUpper(c) && !e.Old.Where(char.IsLetter).Skip(1).Any(char.IsUpper);
 
         async Task<(string, List<string>)> OneAsync(string line)
         {
@@ -57,7 +62,19 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
         {
             var good = Corrector is null ? body : await Corrector(body, doc, ct).ConfigureAwait(false); if (TextTools.Lost(body, good).Count > 0) good = body;
             if (goal == "fix" && Corrector is not null && !UsesCloud || good.Count(char.IsWhiteSpace) < 2) return (good, []);
+            // What somebody said is quoted as it was said.
+            var quotes = Regex.Matches(good, "[\"“][^\"“”\n]*\\s[^\"“”\n]*\\s[^\"“”\n]*[\"”]").Select(m => m.Value).ToList(); if (good.Count(c => c == '"') % 2 != 0) quotes.Clear(); var open = good;
+            for (var k = 0; k < quotes.Count; k++) { var at = good.IndexOf(quotes[k], StringComparison.Ordinal); good = good[..at] + "\"" + Said(k) + (quotes[k][^2] is ',' or '.' or '?' or '!' ? quotes[k][^2] : "") + "\"" + good[(at + quotes[k].Length)..]; }
+            string Back(string s) { for (var k = 0; k < quotes.Count; k++) s = Regex.Replace(s, "[\"“]" + Said(k) + "[,.?!]?[\"”][,.]?(?<=[\"”])|[\"“]" + Said(k) + "[,.?!]?[\"”]", _ => quotes[k]); return s; }
+            if (quotes.Count > 0 && Regex.Replace(good, "[\"“]QUOTE\\d+[,.?!]?[\"”]", "").Count(char.IsWhiteSpace) < 4) return (open, []);
+            if (quotes.Count > 0) { var (text2, notes2) = await FreeAsync().ConfigureAwait(false); text2 = Back(text2); return text2.Contains("QUOTE", StringComparison.Ordinal) || quotes.Any(q => !text2.Contains(q, StringComparison.Ordinal)) ? (open, []) : (text2, notes2); }
+            return await FreeAsync().ConfigureAwait(false);
+            static string Said(int k) => "QUOTE" + (k + 1);
+
+            async Task<(string, List<string>)> FreeAsync()
+            {
             var (system, shots) = Prompts.Rewrite(goal, tone.Level < 25 && char.IsUpper(good[0]) && good[^1] is '.' ? tone with { Level = 30 } : tone); /* written like a letter: may be loosened */ if (item && !Regex.IsMatch(good, @"^(?:I|We|You|The|This|It|He|She|They)\b")) system += " The text is one bullet point of a list or résumé, about the writer. Keep it a fragment that starts with a verb or a noun, without I and without a full stop. Never turn it into a requirement."; string? best = null; List<string> doubts = []; var worst = 0;
+            if (quotes.Count > 0) system += " Copy every \"QUOTE1\", \"QUOTE2\" ... exactly as it is: it stands for what somebody said.";
             for (var turn = 0; turn < 3; turn++)
             {
                 var sb = new StringBuilder(); var more = turn == 0 ? "" : " Your last answer was not acceptable: " + string.Join("; ", doubts.Take(6)) + ". Avoid this.";
@@ -66,10 +83,12 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
                 if (best is null || bad * 10 + found.Count < worst) { best = answer; worst = bad * 10 + found.Count; doubts = found; }
                 if (worst == 0) break;
             }
+            if (worst > 0 && BySentence(good, best!, goal) is { } mixed) { best = mixed; (doubts, var still) = Doubts(good, best, goal); worst = still * 10 + doubts.Count; }
             if (worst >= 10) return (good, []);
             if (goal is "formal" or "academic") best = StyleRules.Expand(best!);
             if (best == good && goal is "improve" or "formal" or "academic" && tone.Level >= 60) best = StyleRules.Raise(best!, tone);      // at least what the hints say
-            return (best!, doubts.Select(d => d.StartsWith("too strong: ", StringComparison.Ordinal) ? "语气变强了（" + d[12..] + "）" : d.StartsWith("too weak: ", StringComparison.Ordinal) ? "原文说得很肯定，改写后加了不确定的说法（" + d[10..] + "）" : "原文的不确定语气不见了（" + TextTools.Hedges(good) + "）").ToList());
+            return (best!, doubts.Select(d => d.StartsWith("verdict: ", StringComparison.Ordinal) ? "评价或事实可能变了（" + d[9..] + "）" : d.StartsWith("too strong: ", StringComparison.Ordinal) ? "语气变强了（" + d[12..] + "）" : d.StartsWith("too weak: ", StringComparison.Ordinal) ? "原文说得很肯定，改写后加了不确定的说法（" + d[10..] + "）" : "原文的不确定语气不见了（" + TextTools.Hedges(good) + "）").ToList());
+            }
         }
     }
     [GeneratedRegex(@"[^\n\r\v\u2029]*\S[^\n\r\v\u2029]*")] private static partial Regex Line();
@@ -90,8 +109,17 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
         foreach (var l in TextTools.LimitsTurned(before, after)) { found.Add(l); bad++; }
         var (stronger, hedge) = TextTools.Shifted(before, after); foreach (var w in stronger) found.Add("too strong: " + w); if (hedge || HedgeOf(before, after).Less) found.Add("the uncertainty (may, might, seems, probably) is gone");
         if (HedgeOf(before, after).More is { Length: > 0 } more && goal is not "polite") found.Add("too weak: " + more);
+        foreach (var j in TextTools.Judged(before, after)) found.Add("verdict: " + j);
         if (!before.Contains('\\') && after.Contains('\\') || before.Count(c => c == '$') != after.Count(c => c == '$')) { found.Add("no LaTeX that was not there"); bad++; }
         return (found, bad);
+    }
+
+    /// <summary>A rewrite with one doubtful sentence keeps the others: that sentence stays as the writer had it.</summary>
+    internal static string? BySentence(string before, string after, string goal)
+    {
+        var a = TextTools.Sentences(before).Select(s => before.Substring(s.Start, s.Length)).ToList(); var spans = TextTools.Sentences(after); if (a.Count < 2 || spans.Count != a.Count) return null;
+        for (var k = a.Count - 1; k >= 0; k--) { var s = spans[k]; var mine = after.Substring(s.Start, s.Length); if (Doubts(a[k].Trim(), mine.Trim(), goal).Found.Count > 0) after = after.Remove(s.Start, s.Length).Insert(s.Start, mine[..(mine.Length - mine.TrimStart().Length)] + a[k].Trim() + mine[mine.TrimEnd().Length..]); }
+        return after;
     }
 
     private static (bool Less, string More) HedgeOf(string before, string after) => TextTools.HedgeChange(before, after);
@@ -152,6 +180,8 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
     [GeneratedRegex(@"\b(?:do you (?:like|have|play|live|enjoy|often|usually)|what(?:'s| is| do) your?|your (?:favou?rite|family|school|hobb\w+|city|town|weekend)|how (?:are you|old are)|tell me about|write (?:back )?soon)\b", RegexOptions.IgnoreCase)] private static partial Regex Friendly();
     [GeneratedRegex(@"\b(?:deadline|invoice|discount|contract|deliver\w*|quote|quotation|payment|approve\w*|confirm|submit|attend|meeting|come (?:to|over)|join (?:us|me)|help me|lend|could you (?:please )?(?:send|give|make|do|check))\b", RegexOptions.IgnoreCase)] private static partial Regex Wants();
 
+    [GeneratedRegex(@"\b(?:can(?:no|')t|unable to|not able to) (?:assist|help)\b", RegexOptions.IgnoreCase)] private static partial Regex Refuses();
+
     /// <summary>The writer has already asked for something.</summary>
     [GeneratedRegex(@"\b(?:(?:ask|request)(?:ing)?\b|(?:could|would|can|may) (?:you|I|we)\b|I (?:would|'d) (?:like|appreciate)|I (?:was|am) wondering|please)", RegexOptions.IgnoreCase)] private static partial Regex Requests();
 
@@ -163,14 +193,20 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
     {
         var sb = new StringBuilder(); var user = (around.Length > 0 ? $"<message_being_answered>\n{Tail(around, 2000)}\n</message_being_answered>\n" : "") + $"<text>\n{Tail(text, 4000)}\n</text>";
         var friendly = Friendly().IsMatch(around) && !Wants().IsMatch(around);
+        // Several requests: one line for each, with blanks for what only the writer knows.
+        if (!friendly && around.Length > 0 && Regex.Count(text, @"\w+") < 14 && Asks().Count(around) >= 2)
+        {
+            var each = new StringBuilder(); await foreach (var p in RunAsync(action, Prompts.Each(tone), user, 400, ct, Prompts.EachShots).ConfigureAwait(false)) each.Append(p);
+            var list = Read(each.ToString()).Where(x => !AlreadySaid(x.Text) && !Refuses().IsMatch(x.Text) && !Theirs(x.Text)).Select(Marked).Select(x => Regex.IsMatch(x.Text, @"\b(?:is|are|was|were)\b") && !x.Text.Contains('[') && !x.Zh.StartsWith('（') ? x with { Zh = "（请先确认属实）" + x.Zh } : x).DistinctBy(x => x.Text).Take(4).ToList(); if (list.Count >= 2) return list;
+        }
         if (!friendly && Asks().IsMatch(around) && Regex.Count(text, @"\w+") < 14)       // later on, the text itself holds the decision
         {
             var kinds = new[] { ("yes", "若同意："), ("no", "若不同意："), ("ask", "若先商量：") };
             var answers = await Task.WhenAll(kinds.Select(async k => { var one = new StringBuilder(); await foreach (var p in RunAsync(action, Prompts.Answer(k.Item1, tone), user, 140, ct, Prompts.AnswerShots(k.Item1)).ConfigureAwait(false)) one.Append(p); return Read(one.ToString()).Take(1).Select(i => new NextIdea(i.Text, k.Item2 + i.Zh)); })).ConfigureAwait(false);
-            var all = answers.SelectMany(x => x).Where(x => !AlreadySaid(x.Text) && !(x.Zh.StartsWith("若同意", StringComparison.Ordinal) && Negative().IsMatch(x.Text))).DistinctBy(x => x.Text).ToList(); if (all.Count > 0) return all;
+            var all = answers.SelectMany(x => x).Where(x => !AlreadySaid(x.Text) && !Refuses().IsMatch(x.Text) && !(x.Zh.StartsWith("若同意", StringComparison.Ordinal) && Negative().IsMatch(x.Text))).DistinctBy(x => x.Text).ToList(); if (all.Count > 0) return all;
         }
         await foreach (var p in RunAsync(action, Prompts.Next(tone), user, 400, ct, friendly ? Prompts.FriendlyShots : Prompts.NextShots).ConfigureAwait(false)) sb.Append(p);
-        var ideas = Read(sb.ToString()).Where(x => !AlreadySaid(x.Text) && !OtherSide(x.Text) && !NewFact(x.Text) && !AboutMe(x.Text) && !TextTools.LimitsTurned(text + around, x.Text).Any()).Select(Marked).DistinctBy(x => x.Text).Take(3).ToList();
+        var ideas = Read(sb.ToString()).Where(x => !AlreadySaid(x.Text) && !OtherSide(x.Text) && !NewFact(x.Text) && !AboutMe(x.Text) && !Decides(x.Text) && !TextTools.LimitsTurned(text + around, x.Text).Any()).Select(Marked).DistinctBy(x => x.Text).Take(3).ToList();
         if (friendly && ideas.Count < 2 && !Regex.IsMatch(text, @"\bthank", RegexOptions.IgnoreCase)) ideas.Insert(0, new NextIdea("Thank you for your letter. I was happy to hear from you!", "谢谢你的来信，很高兴收到！"));
         if (ideas.Count == 0 && Requests().IsMatch(text)) ideas.Add(new NextIdea(tone.Level >= 60 ? "Thank you for your time and consideration." : "Thanks a lot for your help!", tone.Level >= 60 ? "感谢您抽出时间考虑。" : "多谢帮忙！"));
         if (ideas.Count == 1 && Requests().IsMatch(text) && !Regex.IsMatch(text + ideas[0].Text, @"\bthank", RegexOptions.IgnoreCase)) ideas.Add(new NextIdea(tone.Level >= 60 ? "Thank you for your time and consideration." : "Thanks a lot!", tone.Level >= 60 ? "感谢您抽出时间考虑。" : "多谢！"));
@@ -178,6 +214,10 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
 
         // The writer asks for an extension: "I will extend the deadline" is what the other person would say. And nobody asks twice.
         bool OtherSide(string idea) => Requests().IsMatch(text) && (Requests().IsMatch(idea) && Regex.IsMatch(idea, @"\b(?:extension|request|permission|possible|allow)\b", RegexOptions.IgnoreCase) || Regex.IsMatch(idea, @"\b(?:I|we)(?:'ll| will| can| am| are)?(?: happy to| able to| glad to)?\s+(?:extend|grant|approve|allow|permit|accept|give you|offer you|understand (?:your|the) (?:situation|request|concern))\b", RegexOptions.IgnoreCase));
+        // "We are still waiting for the payment" is what the other person wrote.
+        bool Theirs(string idea) => !idea.Contains('[') && Words(idea) is var w && TextTools.Sentences(around).Select(z => Words(around.Substring(z.Start, z.Length))).Any(z => w.Count(z.Contains) > w.Count * .6 && w.Count > 6);
+        // Asked whether something is fatal: the answer is the writer's.
+        bool Decides(string idea) => !idea.Contains('?') && around.Length > 0 && Regex.IsMatch(idea, @"\b(?:I (?:believe|think|find|consider)|(?:is|are|does|do|appears?|seems?)(?: not)?\b[^.]*\b(?:fatal|valid|correct|wrong|sufficient|serious|acceptable|sound|affects?|convincing))\b", RegexOptions.IgnoreCase) && Words(idea).Where(w => w.Length > 4).Count(w => !Words(text).Contains(w)) > 2;
         // What the writer likes, has or is, only the writer knows; a blank in [brackets] is fine.
         bool AboutMe(string idea) => !idea.Contains('[') && Regex.Matches(idea, @"\b(?:I(?:'m| am) (?:\d|from|in|a |an )|I (?:live|like|love|have|eat|play|study|work|usually|often|enjoy|prefer) (?!to hear|to know|to see|any|a question|some questions|attached|received)|my (?:favou?rite|dog|cat|pet|family|school|hobb\w+|sister|brother|father|mother|friend\w*|city|hometown)\b)[^,.!?]*", RegexOptions.IgnoreCase).Any(m => Words(m.Value) is var w && w.Count(x => !Words(text).Contains(x)) > 1)
             || Regex.IsMatch(idea, @"\b(?:language model|AI assistant|ability to (?:read|write)|can(?:no|')t (?:respond|read|write))\b", RegexOptions.IgnoreCase);
@@ -191,7 +231,7 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
         // An idea that says yes, or names a figure, for the writer is marked as such, and the figure stays open.
         NextIdea Marked(NextIdea x)
         {
-            var t = Regex.Replace(x.Text, @"(?:(?:USD|EUR|GBP|RMB|CNY)\s?|[$€£¥])?\b\d[\d,.]*\d\b%?|\b\d\b%?", m => m.Value.Any(char.IsDigit) && (text.Contains(m.Value.Trim()) || Regex.IsMatch(x.Text[..m.Index], @"\[[^\]]*$")) ? m.Value : "[…]");
+            var t = Regex.Replace(x.Text, @"(?:(?:USD|EUR|GBP|RMB|CNY)\s?|[$€£¥])?\b\d[\d,.]*\d\b%?|\b\d\b%?", m => m.Value.Any(char.IsDigit) && (text.Contains(m.Value.Trim()) || x.Text.Contains('[') && around.Contains(m.Value.Trim()) || Regex.IsMatch(x.Text[..m.Index], @"\[[^\]]*$")) ? m.Value : "[…]");
             var yes = Regex.IsMatch(t, @"\b(?:we|I)(?:'ll| will| can| are happy to| are able to| would be happy to)?\s+(?:agree|accept|confirm|adjust|extend|approve|proceed|offer|reduce|lower|provide|send|set|sign|refund)\b|\bas agreed\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(t, @"\b(?:not|cannot|can't|unable|unfortunately)\b", RegexOptions.IgnoreCase);
             return new(t, yes && !x.Zh.StartsWith("若", StringComparison.Ordinal) ? "（这是一个承诺）" + x.Zh : x.Zh);
         }
@@ -223,7 +263,7 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
         if (end.Success) text = text[..(end.Index + 1)];
         else if (text.LastIndexOf(' ') is > 0 and var cut) text = text[..cut]; else return "";
         if (!end.Success) text = Regex.Replace(text, @"(?:[ ,]+(?:a|an|the|to|of|if|when|and|or|but|that|this|by|for|with|in|on|at|as|than|who|which|would|is|are|not|some|so|my|your|our|their|his|her|its|such|most|more|least|have|has|be))+[ ,]*$", "", RegexOptions.IgnoreCase);
-        if (!end.Success && Regex.Count(text, @"\w+") < 2) return "";
+        if (!end.Success && Regex.Count(text, @"\w+") < 2 && !Regex.IsMatch(text, @"^\s?[A-Za-z]{4,}\s?$")) return "";
         if (inWord && text.Length > 0 && char.IsLetterOrDigit(text[0]) && text.IndexOf(' ') is var w && w > 12) return "";
         if (!inWord && trimmed.Length < before.Length) text = text.TrimStart();
         else if (!inWord && text.Length > 0 && char.IsLetterOrDigit(text[0]) && trimmed.Length == before.Length) text = " " + text;

@@ -68,6 +68,13 @@ public class RoundOneTests
         Assert.Contains(p, x => x.Touches(s.IndexOf("graphicx"), s.IndexOf("graphicx") + 8)); Assert.Contains(p, x => x.Touches(s.IndexOf("w/"), s.IndexOf("w/") + 2)); Assert.DoesNotContain(p, x => x.Touches(s.IndexOf("growht"), s.IndexOf("growht") + 6));
     }
 
+    [Fact] public void Verdicts_and_actors_stay()
+    {
+        Assert.NotEmpty(TextTools.Judged("38 banks left the sample.", "38 banks were excluded from the sample.")); Assert.NotEmpty(TextTools.Judged("The problem is not fatal.", "The problem is not critical."));
+        Assert.NotEmpty(TextTools.Judged("I am not convinced that it holds.", "It does not hold.")); Assert.Empty(TextTools.Judged("I am not convinced that it holds.", "I am not fully convinced that this holds."));
+        Assert.Equal(WritingMode.Academic, SceneDetector.Detect("Referee report\n\n1. The manuscript asks a good question. The authors should report the first stage.", new()).Mode);
+    }
+
     [Fact] public void The_conclusion_goes_last()
     {
         string[] p = ["Nowadays many students miss lectures.", "In conclusion, record them.", "Firstly, they help.", "However, some disagree."]; var roles = new Dictionary<int, string> { [0] = "开头", [1] = "结论", [2] = "论点", [3] = "反方" };

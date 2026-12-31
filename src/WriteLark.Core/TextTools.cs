@@ -81,7 +81,7 @@ public static partial class TextTools
 
     [GeneratedRegex(@"\b(?:significant(?:ly)?|excellent|outstanding|exceptional(?:ly)?|superior(?:ity)?|remarkabl[ey]|meticulous(?:ly)?|undoubtedly|clearly|definitely|certainly|always|never|perfect(?:ly)?|guarantees?|guaranteed|proves?|proven|demonstrates? that|crucial|vital|competent|extensive(?:ly)?|substantial(?:ly)?|considerabl[ey]|dramatic(?:ally)?|severe(?:ly)?|unparalleled|groundbreaking|state-of-the-art|optimal|without hesitation|must|high(?:ly)? effective)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Strong();
-    [GeneratedRegex(@"\b(?:may|might|could|perhaps|possibly|probably|likely|seems?|seemed|appears?|appeared|suggests?|suggested|potentially|tends? to|roughly|approximately|about|around|nearly|almost|partly|somewhat|not yet|not sure|uncertain|unclear)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:may|might|could|perhaps|possibly|probably|likely|seems?|seemed|appears?|appeared|suggests?|suggested|potentially|tends? to|roughly|approximately|(?:about|around)(?=\s+(?:\d|half|a (?:third|quarter|dozen|hundred)|two|three|four|five|six|ten|twenty|one))|nearly|almost|partly|somewhat|not yet|not sure|uncertain|unclear)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Hedge();
 
     /// <summary>Words that make a statement stronger and were not there before, and hedges that disappeared.</summary>
@@ -112,6 +112,19 @@ public static partial class TextTools
         var ask = Regex.Match(after, @"\b(?:(?:is|are) (?:a |an )?(?:\w+ )?(?:required|requirements?|recommended|mandatory|necessary|essential|preferred))\b", RegexOptions.IgnoreCase);
         if (ask.Success && !Regex.IsMatch(before, @"\b(?:requir\w*|recommend\w*|mandatory|necess\w*|essential|prefer\w*|must|needs?|have to|has to|important|should)\b", RegexOptions.IgnoreCase)) yield return $"nobody said that it '{ask.Value}'";
     }
+    /// <summary>Verdicts, and who did what: "left the sample" is not "were excluded", "not fatal" is not "not critical", "I am not convinced" is not "does not show".</summary>
+    public static IEnumerable<string> Judged(string before, string after)
+    {
+        foreach (var w in Verdict().Matches(before).Select(m => m.Value.ToLowerInvariant()).Distinct()) if (!after.Contains(w[..Math.Min(6, w.Length)], StringComparison.OrdinalIgnoreCase)) yield return w;
+        if (Own().Match(before) is { Success: true } own && !Regex.IsMatch(after, @"\b(?:I|my|me|we|our|us)\b", RegexOptions.IgnoreCase)) yield return own.Value;
+        if (Regex.Match(after, @"\b(?:excluded|removed|eliminated|discarded|omitted)\b", RegexOptions.IgnoreCase) is { Success: true } act && !Regex.IsMatch(before, @"\b(?:exclu|remov|eliminat|discard|omit|delet|drop|cut|took out|taken out|get rid|got rid)\w*", RegexOptions.IgnoreCase)) yield return act.Value;
+        if (Regex.IsMatch(after, @"\bfail(?:s|ed)? to\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(before, @"\bfail|\bunable", RegexOptions.IgnoreCase)) yield return "fail to";
+        if (Reason().Match(after) is { Success: true } why && !Reason().IsMatch(before) && !Regex.IsMatch(before, @"\b(?:so|since|as|for|cause\w*|reason\w*|result\w*|mean\w*|lead\w*)\b", RegexOptions.IgnoreCase)) yield return why.Value;       // two facts side by side are no cause and effect
+    }
+    [GeneratedRegex(@"\b(?:due to|because|therefore|thus|hence|consequently|as a result|thereby|owing to)\b", RegexOptions.IgnoreCase)] private static partial Regex Reason();
+    [GeneratedRegex(@"\b(?:fatal|convinced|unconvinced|reservations?|hesitant|hesitate|potentially|promising|reject(?:ed|ion)?|left|disappoint\w*|serious(?:ly)?|minor|major|acceptable|unacceptable)\b", RegexOptions.IgnoreCase)] private static partial Regex Verdict();
+    [GeneratedRegex(@"\bI (?:am not|was not|am|would(?: not|n't)?|do not|don't|cannot|can't) (?:\w+ly |yet |fully )?(?:convinced|support|recommend|think|believe|agree|see|find|hesitant|follow)\b|\bin my (?:view|opinion)\b", RegexOptions.IgnoreCase)] private static partial Regex Own();
+
     /// <summary>The words of doubt in a text (may, probably).</summary>
     public static string Hedges(string text) => string.Join("、", Hedge().Matches(text).Select(m => m.Value.ToLowerInvariant()).Distinct().Take(3));
 

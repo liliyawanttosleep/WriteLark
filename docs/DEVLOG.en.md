@@ -2,6 +2,24 @@
 
 Chinese version: `DEVLOG.zh-CN.md`. Newest first. Structure and commands: `../AGENTS.md`.
 
+## 2026-12-31 — Round two: changes after roles 4–6
+
+Scores: 4 professor 74 (round one 72), 5 writer 67 (67), 6 office worker 75 (68).
+
+- **Quoted speech was rewritten**: quotations are locked during a rewrite and put back as they were; if that fails the original stays.
+- **Verdicts and facts were exchanged** (left the sample → were excluded; not fatal → not critical; I am not convinced → does not support; an invented "due to"): code compares sentence by sentence, a doubtful sentence stays as written, and what is still doubtful is shown.
+- **"Put back" wrote a rewrite that was only previewed**: with a preview open the button now says that the rewrite is applied too.
+- Quotations and brackets with several sentences keep their punctuation; low formality no longer lower-cases sentence starts; ignored words are left alone by rewrites.
+- When a message asks for several things, "what to write next" answers each, with [blanks] for unknowns and a "check that this is true" mark on statements; no more "I can't assist".
+- Capitalised words inside a sentence wait for the model before a spelling hint; the quick check reuses what the model said about unchanged sentences.
+- One-word completions are no longer dropped.
+- New scene "article / creative"; referee reports count as academic. Long unchanged parts of a rewrite are folded.
+- New rules: have not confirm, I still waiting, the rest 300 units, ", however"; false alarms on "Were the instrument as" and "moved on 1974" are gone.
+
+Tests (packaged program): units 129 + 16, browser 16/16, Word and other programs 24/24. Corpus: blind 146/150 with 0/150 false alarms, heldout 155/160 with 1/140, own 131/133 with 0/64.
+
+Still open: most dangling modifiers are missed; the overall review is thin; there is no list of ignored words.
+
 ## 2026-12-31 — Round two: changes after roles 1–3
 
 Scores: 1 beginner 68 (round one 71), 2 undergraduate 76 (72), 3 researcher 69 (66). Hardly any progress in points; new texts found new problems.

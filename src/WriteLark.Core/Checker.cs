@@ -50,7 +50,8 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
                 await FillFastAsync(missing[..n], ct).ConfigureAwait(false); missing.RemoveRange(0, n); more = missing.Count > 0 && clock.ElapsedMilliseconds > 400;
             }
             foreach (var p in paragraphs) if (_paragraphs.TryGetValue(p.Value, out var known)) issues.AddRange(known.Select(i => i with { Start = i.Start + p.Index }));
-            if (deep && DeepReady && !more) (issues, more) = await AddDeepAsync(text, issues, context.Caret, ct).ConfigureAwait(false);
+            // Also the quick look uses what the model has said about sentences that did not change.
+            if (DeepReady && !more) (issues, more) = await AddDeepAsync(text, issues, context.Caret, ct, !deep).ConfigureAwait(false);
             issues.AddRange(_style.Check(text, tone));
         }
         var hidden = TextTools.Protected(text);
@@ -121,7 +122,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
 
     /// <summary>The likeliest word first: few changes, common, only a doubled letter.</summary>
     private IEnumerable<string> Ranked(string old, IEnumerable<string> words) => words.Select(f => TextTools.MatchCase(old, f)).Distinct()
-        .OrderBy(f => Edits.Distance(f.ToLowerInvariant(), old.ToLowerInvariant()) + (book.Find(f) is { Rank: > 0 } r ? Math.Log10(r.Rank) / 3 : 2) - (Doubled().Replace(f, "$1") == Doubled().Replace(old, "$1") ? .6 : 0));
+        .OrderBy(f => Edits.Distance(f.ToLowerInvariant(), old.ToLowerInvariant()) + (book.Find(f) is { Rank: > 0 } r ? Math.Log10(r.Rank) / 3 : 2) - (Swapped(f, old) ? .7 : 0) - (Doubled().Replace(f, "$1") == Doubled().Replace(old, "$1") ? .6 : 0));
 
     /// <summary>Common words that differ in one doubled letter ("untill", "stoped") or two swapped ones; Harper does not always offer them.</summary>
     private IEnumerable<string> Near(string old)
@@ -135,6 +136,8 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
     /// <summary>The same letters in another order (wierdo, weirdo): a slip, however rare the word is.</summary>
     private static bool Swapped(string a, string b) => a.Length == b.Length && a.Length > 4 && Edits.Distance(a.ToLowerInvariant(), b.ToLowerInvariant()) == 1 && a.ToLowerInvariant().Order().SequenceEqual(b.ToLowerInvariant().Order());
 
+    [GeneratedRegex(@"[""“”()\[\]]|(?<!\w)['‘’]|['’](?!\w)")] private static partial Regex Marks();
+
     [GeneratedRegex(@"([a-z])\1")] private static partial Regex Doubled();
 
     private static bool AtSentenceStart(string text, int at)
@@ -146,7 +149,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
     /// <summary>Long texts are read in turns of about half a second, starting where the user writes.</summary>
     private const int TurnMs = 550;
 
-    private async Task<(List<Issue> Issues, bool More)> AddDeepAsync(string text, List<Issue> fast, int caret, CancellationToken ct)
+    private async Task<(List<Issue> Issues, bool More)> AddDeepAsync(string text, List<Issue> fast, int caret, CancellationToken ct, bool knownOnly = false)
     {
         var math = TextTools.Protected(text); var sentences = TextTools.Sentences(text).SelectMany(s => TextTools.EnglishParts(text, s, 6)).Where(s => s.Length is >= 6 and <= 700 && !math.Any(h => h.Start <= s.Start && s.End <= h.End)).Where(s => { var t = text.Substring(s.Start, s.Length); return TextTools.HasEnglish(t) && !TextTools.IsMostlyCjk(t) && t.Contains(' '); }).ToList();
         var found = new List<Issue>?[sentences.Count]; var clock = System.Diagnostics.Stopwatch.StartNew(); var left = false;
@@ -155,6 +158,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
             var sentence = text.Substring(sentences[k].Start, sentences[k].Length);
             var past = PastBefore(text, sentences, k);
             if (_sentences.TryGetValue(past + sentence, out var known)) { found[k] = known; return; }
+            if (knownOnly) return;
             await _parallel.WaitAsync(ct).ConfigureAwait(false);
             try { if (clock.ElapsedMilliseconds > TurnMs) left = true; else found[k] = await DeepAsync(sentence, past, ct).ConfigureAwait(false); }
             finally { _parallel.Release(); }
@@ -162,8 +166,11 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         var result = new List<Issue>(fast);
         for (var k = 0; k < sentences.Count; k++)
         {
-            if (found[k] is not { } list) continue;
             var s = sentences[k];
+            if (found[k] is not { } list)
+            {   // Maybe a name: it waits for the model.
+                result.RemoveAll(x => x.Source == "harper" && x.Kind == IssueKind.Spelling && x.Start > s.Start && x.End <= s.End && char.IsUpper(x.Original[0]) && !AtSentenceStart(text, x.Start)); continue;
+            }
             foreach (var d in list.Select(i => i with { Start = i.Start + s.Start }))
             {
                 var at = result.FindIndex(x => x.Overlaps(d) || x.Source == "rules" && d.Rule != "tense" && d.Start <= x.End + 1 && d.End >= x.Start - 1);      // side by side: likely the same mistake, corrected in two ways
@@ -173,6 +180,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
                 if (other.Kind == IssueKind.Spelling && (other.Start, other.Length) == (d.Start, d.Length) && d.Fixes.Count > 0)
                     // The model knows the context: its word goes first.
                 {
+                    if (Swapped(other.Fixes[0].Text, other.Original) && !Swapped(d.Fixes[0].Text, other.Original) && text.Trim().Count(char.IsWhiteSpace) < 3) continue;      // one word alone has no context
                     var first = Form(text, d); if (first is not null && !other.Fixes.Any(f => f.Text == first)) first = null;
                     result[at] = other with { Fixes = [.. new[] { first is null ? d.Fixes[0] : other.Fixes.First(f => f.Text == first), d.Fixes[0] }.Concat(other.Fixes).DistinctBy(f => f.Text).Take(3)] };
                 }
@@ -269,6 +277,8 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         foreach (var e in edits)
         {
             if (e.Old == e.Text || SameWord(e.Old, e.Text)) continue;
+            // Quotations and brackets may hold several sentences; one sentence alone looks unbalanced.
+            if (Marks().Replace(e.Old, "") == Marks().Replace(e.Text, "")) continue;
             if ((e.Old + e.Text).Any(TextTools.IsCjk))
             {   // A Chinese word in an English sentence: the English one is offered, for a click only.
                 var zh = e.Old.Trim(); if (zh.Length is > 0 and <= 6 && zh.All(TextTools.IsCjk) && e.Text.Trim() is { Length: > 1 } en && !en.Any(TextTools.IsCjk) && en.Count(c => c == ' ') < 3) list.Add(new Issue(e.Start + e.Old.IndexOf(zh, StringComparison.Ordinal), zh.Length, IssueKind.Style, "chinese-word", zh, [new Fix(en, zh)], "可以换成英文", "model", true));
@@ -334,6 +344,8 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         if (e.Text.TrimEnd() == e.Old.TrimEnd() + "," && Regex.IsMatch(after, @"^\s*(?:and|or|but|because)\b") || e.Text.Trim() == "," && Regex.IsMatch(after, @"^\s*(?:and|or)\b")) return true;
         var sentence = text[..e.Start]; if (e.Old == "them" && e.Text.StartsWith("which", StringComparison.Ordinal) || Regex.IsMatch(e.Old, @"^cc['’]?d$", RegexOptions.IgnoreCase)) return true;
         if (Regex.IsMatch(e.Text, "^" + Regex.Escape(e.Old) + "e?s$") && Regex.IsMatch(sentence, @"\b(?:essential|important|vital|necessary|crucial|imperative|suggest\w*|recommend\w*|insist\w*|request\w*|demand\w*|propos\w*|requir\w*)\s+that\b[^.!?;]*$", RegexOptions.IgnoreCase)) return true;
+        // "Were the instrument as clean as they suggest": one instrument.
+        if (Regex.IsMatch(e.Text, "^" + Regex.Escape(e.Old) + "e?s$") && Regex.IsMatch(sentence, @"(?:^|[.!?;,]\s+)(?:Were|Should|Had)\s+(?:the|this|that|a|an|my|your|our|their|his|her|its)\s+(?:\w+\s+)?$", RegexOptions.IgnoreCase)) return true;
         return e.Old is "have" or "are" or "were" && e.Text is "has" or "is" or "was" && Regex.IsMatch(sentence, @"\b(?:jury|team|committee|staff|government|family|police|crew|audience|board|public|couple|band|club|company|majority|number of \w+)\s+$", RegexOptions.IgnoreCase);
     }
 

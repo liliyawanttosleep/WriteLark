@@ -50,6 +50,9 @@ public sealed class SkipTracker(TimeProvider? clock = null)
     /// <summary>Is this left as it is in the document? Asking changes nothing.</summary>
     public bool IsSkipped(string doc, Issue i) { if (!_docs.TryGetValue(doc, out var d)) return false; lock (d) return d.Skipped.Contains(Key(i)); }
 
+    /// <summary>Any hint about this word was turned down.</summary>
+    public bool IsKept(string doc, string word) { if (word.Length == 0 || !_docs.TryGetValue(doc, out var d)) return false; lock (d) return d.Skipped.Any(k => k.Equals(word, StringComparison.OrdinalIgnoreCase) || k.EndsWith("|" + word, StringComparison.OrdinalIgnoreCase)); }
+
     /// <param name="casual">Only in chat-like text does sending a word as it is mean that it was meant.</param>
     /// <param name="scope">The part of the document that was checked (a paragraph); "" = all of it.</param>
     public (List<Issue> Show, List<string> Skipped) Filter(string doc, string scope, IReadOnlyList<Issue> issues, string text = "", bool casual = true, bool chat = false)

@@ -31,7 +31,7 @@ public sealed partial class StyleRules
         Add("greeting", @"(?<=^|\n)\s*(?:Hey|Yo)\b", 60, 101, false, _ => ["Dear", "Hello"], "正式邮件的称呼用 Dear / Hello");
         Add("i-think", @"\bI (?:think|believe|feel)(?: that)?\s+", 60, 101, true, _ => [""], "学术写作直接陈述观点，或给出依据");
         Add("rhetorical", @"(?<=^|[.!?]\s)(?:But|And|So)\s+(?=[a-z])", 70, 101, false, m => m.Value.Trim() switch { "But" => ["However, "], "And" => ["In addition, "], _ => ["Therefore, "] }, "正式文体避免用 But / And / So 开头", ignoreCase: false);
-        Add("bold-request", @"(?<=^|[.!?,\n]\s*)(?:I want you to|You must|You need to|Send me)\s+", 60, 101, false, m => m.Value.TrimStart().StartsWith("Send") ? ["Could you please send me "] : ["Could you please "], "语气偏命令，请求可以更委婉");
+        Add("bold-request", @"(?<=^|[.!?\n]\s*)(?:I want you to|You must|You need to|Send me)\s+", 60, 101, false, m => m.Value.TrimStart().StartsWith("Send") ? ["Could you please send me "] : ["Could you please "], "语气偏命令，请求可以更委婉");
     }
 
     private void Words(int from, string id, string why, params (string, string)[] pairs) => Words(from, 101, id, why, false, pairs);
