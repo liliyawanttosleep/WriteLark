@@ -206,7 +206,7 @@ public sealed class Watcher : IDisposable
     /// <summary>The panel for the field in use, if there is one with English text.</summary>
     public Task<bool> PanelAsync() => Ask(() => { if (_target?.ReadForPanel() is not { } s || !TextTools.HasEnglish(s.Text)) return false; OpenPanel(); return true; });
 
-    public Task<object> TrialState() => Ask<object>(() => new { target = _target?.GetType().Name, app = _target?.App, text = _snap?.Text, caret = _snap?.Caret, issues = _issues.OrderBy(i => i.Start), places = _places.Select(p => new { p.Issue.Original, rects = p.Rects.Select(r => $"{r.X:F0},{r.Y:F0} {r.Width:F0}x{r.Height:F0}") }), ghost = _ghost, tone = _result?.Tone, bounds = _target?.Bounds.ToString(), card = _ui.CardIssue?.Original, busy = _busy });
+    public Task<object> TrialState() => Ask<object>(() => new { target = _target?.GetType().Name, app = _target?.App, text = _snap?.Text, caret = _snap?.Caret, issues = _issues.OrderBy(i => i.Start), places = _places.Select(p => new { p.Issue.Original, rects = p.Rects.Select(r => $"{r.X:F0},{r.Y:F0} {r.Width:F0}x{r.Height:F0}") }), ghost = _ghost, tone = _result?.Tone, bounds = _target?.Bounds.ToString(), card = _ui.CardIssue?.Original, busy = _busy, model = _engine.Local.State.ToString(), slow = _engine.Local.TooSlowForTyping, recent = _engine.Local.Recent });
     public void TrialOpenCard(int k) => Post(() => { if (k < _places.Count) Open(k); });
     public void TrialGhost(bool accept) => Post(() => GhostKey(accept));
     public void TrialPanel() => Post(OpenPanel);

@@ -172,3 +172,14 @@ public class LongAndMixedTextTests
         Assert.Contains(first.Issues, i => Math.Abs(i.Start - at) < 40); CheckResult r; var turns = 0; do r = await checker.CheckAsync(text, new(DocId: "d", Caret: at), tone, true); while (r.More && ++turns < 30); Assert.Equal(40, model.Calls); Assert.Equal(40, r.Issues.Count(i => i.Fixes.Any(f => f.Text == "walks")));
     }
 }
+
+public class SlowModelTests
+{
+    [Fact] public void A_slow_model_is_tried_again_after_longer_and_longer_pauses()
+    {
+        var m = new LocalModel("none", () => null); long now = Environment.TickCount64, minute = 60_000; void Slow() { for (var k = 0; k < 5; k++) m.Took(4000); }
+        Slow(); Assert.True(m.TooSlowForTyping); Assert.False(m.SecondChance(now + minute / 2)); Assert.True(m.SecondChance(now + 2 * minute)); Assert.False(m.TooSlowForTyping);
+        Slow(); Assert.False(m.SecondChance(now + minute + 30_000)); Assert.True(m.SecondChance(now + 3 * minute));
+        for (var k = 0; k < 15; k++) m.Took(120); Slow(); Assert.False(m.TooSlowForTyping);          // a few slow ones among many fast ones do not count
+    }
+}

@@ -34,7 +34,7 @@ public sealed class LocalModel : ISentenceCorrector, IAsyncDisposable
     public LocalModel(string serverExe, Func<string?> modelPath)
     {
         (_server, _model) = (serverExe, modelPath);
-        _idle = new Timer(_ => { if (_process is not null && Interlocked.Read(ref _busy) == 0 && Environment.TickCount64 - Interlocked.Read(ref _used) > IdleMinutes * 60_000L) _ = StopAsync(); }, null, 30_000, 30_000);
+        _idle = new Timer(_ => { if (_process is not null && Interlocked.Read(ref _busy) == 0 && (Environment.TickCount64 - Interlocked.Read(ref _used) > IdleMinutes * 60_000L || SecondChance(Environment.TickCount64))) _ = StopAsync(); }, null, 30_000, 30_000);
     }
 
     public int IdleMinutes { get; set; } = 10;
@@ -44,7 +44,23 @@ public sealed class LocalModel : ISentenceCorrector, IAsyncDisposable
     public bool Installed => File.Exists(_server) && _model() is { } m && File.Exists(m);
     public bool Ready => Enabled && State == LocalState.Ready;
     /// <summary>Without a usable graphics card a sentence takes seconds: then the model only works on request.</summary>
-    public bool TooSlowForTyping { get { lock (_recent) return _recent.Count >= 5 && _recent.Order().ElementAt(_recent.Count / 2) > 2500; } }
+    public double[] Recent { get { lock (_recent) return [.. _recent]; } }
+    public bool TooSlowForTyping { get { lock (_recent) return _slowSince != 0; } }
+    private long _slowSince; private int _slowTimes; private TimeSpan _slowPause = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// A model that has become slow may only have been pushed out of the graphics memory by another program (a game, a second model),
+    /// and it stays slow until it is loaded again. So it gets a new chance after 1, 2, 4 ... 64 minutes.
+    /// </summary>
+    internal void Took(double ms)
+    {
+        lock (_recent)
+        {
+            _recent.Enqueue(ms); if (_recent.Count > 15) _recent.Dequeue(); if (_recent.Count < 5) return;
+            var slow = _recent.Order().ElementAt(_recent.Count / 2) > 2500; if (slow && _slowSince == 0) { _slowSince = Environment.TickCount64; _slowTimes = Math.Min(_slowTimes + 1, 7); } else if (!slow) { _slowSince = 0; if (_recent.Count == 15) _slowTimes = 0; }
+        }
+    }
+    internal bool SecondChance(long now) { lock (_recent) { if (_slowSince == 0 || now - _slowSince < _slowPause.TotalMilliseconds * (1 << (_slowTimes - 1))) return false; _slowSince = 0; _recent.Clear(); return true; } }
     bool ISentenceCorrector.Ready => Ready && !TooSlowForTyping;
 
     private void Set(LocalState s) { if (State == s) return; State = s; StateChanged?.Invoke(); }
@@ -71,25 +87,27 @@ public sealed class LocalModel : ISentenceCorrector, IAsyncDisposable
             int port; using (var l = new TcpListener(IPAddress.Loopback, 0)) { l.Start(); port = ((IPEndPoint)l.LocalEndpoint).Port; }
             var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
             var info = new ProcessStartInfo(_server) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true, WorkingDirectory = Path.GetDirectoryName(_server)! };
-            foreach (var a in new[] { "-m", _model()!, "--host", "127.0.0.1", "--port", port.ToString(), "-ngl", "99", "-c", "16384", "-np", "3", "--jinja", "--no-webui", "--cache-ram", "0" }) info.ArgumentList.Add(a);
+            foreach (var a in new[] { "-m", _model()!, "--host", "127.0.0.1", "--port", port.ToString(), "-ngl", "99", "-c", "16384", "-np", "3", "--jinja", "--no-webui", "--cache-ram", "0", "--load-mode", "none" }) info.ArgumentList.Add(a);
             info.Environment["LLAMA_API_KEY"] = key;     // not on the command line, where other programs could read it
             _process = Process.Start(info)!;
             ChildProcesses.Add(_process);
-            _process.OutputDataReceived += (_, _) => { }; _process.ErrorDataReceived += (_, _) => { };
+            _lastLine = ""; _process.OutputDataReceived += (_, _) => { }; _process.ErrorDataReceived += (_, e) => { if (!Ready && e.Data is { Length: > 0 } l) _lastLine = l; };
             _process.BeginOutputReadLine(); _process.BeginErrorReadLine();
             _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
             _base = $"http://127.0.0.1:{port}";
             for (var until = DateTime.UtcNow.AddMinutes(3); DateTime.UtcNow < until && !_process.HasExited; await Task.Delay(150, CancellationToken.None).ConfigureAwait(false))
             {
-                try { using var r = await _http.GetAsync(_base + "/health", CancellationToken.None).ConfigureAwait(false); if (r.IsSuccessStatusCode) { lock (_recent) _recent.Clear(); Set(LocalState.Ready); return true; } }
+                try { using var r = await _http.GetAsync(_base + "/health", CancellationToken.None).ConfigureAwait(false); if (r.IsSuccessStatusCode) { lock (_recent) { _recent.Clear(); _slowSince = 0; } Set(LocalState.Ready); return true; } }
                 catch (HttpRequestException) { }
             }
-            Kill(); _retryAfter = DateTime.UtcNow.AddMinutes(2); Set(LocalState.Failed); return false;
+            Failure = (_process.HasExited ? $"exit {_process.ExitCode}: " : "not ready in time: ") + _lastLine; Kill(); _retryAfter = DateTime.UtcNow.AddMinutes(2); Set(LocalState.Failed); return false;
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException) { Kill(); _retryAfter = DateTime.UtcNow.AddMinutes(2); Set(LocalState.Failed); return false; }
         finally { _start.Release(); }
     }
-    private string _base = "";
+    private string _base = ""; private volatile string _lastLine = "";
+    /// <summary>Why the model program did not start; its own last message, never any of the user's text.</summary>
+    public string Failure { get; private set; } = "";
 
     public async Task StopAsync() { await _start.WaitAsync().ConfigureAwait(false); try { Kill(); Set(LocalState.Off); } finally { _start.Release(); } }
     private void Kill()
@@ -108,7 +126,7 @@ public sealed class LocalModel : ISentenceCorrector, IAsyncDisposable
             await foreach (var part in ChatAsync(Prompts.Correct, Prompts.CorrectShots, sentence, Math.Max(48, sentence.Length / 2), 0, ct).ConfigureAwait(false)) text.Append(part);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException) { return null; }
-        lock (_recent) { _recent.Enqueue(clock.ElapsedMilliseconds); if (_recent.Count > 15) _recent.Dequeue(); }
+        Took(clock.ElapsedMilliseconds);
         return text.ToString().Trim();
     }
 

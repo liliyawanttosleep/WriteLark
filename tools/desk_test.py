@@ -14,7 +14,7 @@ def until(what, f, t=12):
         last = live()
         if f(last): return last
         time.sleep(.06)
-    raise AssertionError(f'timed out: {what}; ' + json.dumps({k: last[k] for k in ('target', 'text', 'ghost', 'card', 'places', 'busy') if k in last}, ensure_ascii=False)[:600])
+    raise AssertionError(f'timed out: {what}; ' + json.dumps({k: last[k] for k in ('target', 'model', 'slow', 'recent', 'busy', 'ghost', 'card', 'caret', 'text', 'places', 'issues') if k in last}, ensure_ascii=False)[:1500])
 def test(name, f):
     t = time.time()
     try: note = f(); results.append(True); print(f'ok    {name}  {time.time()-t:.1f} s  {note or ""}', flush=True)

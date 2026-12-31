@@ -3,4 +3,5 @@
     <ProjectReference Include="../WriteLark.Core/WriteLark.Core.csproj" />
     <PackageReference Include="Anthropic" />
   </ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="WriteLark.Core.Tests" /></ItemGroup>
 </Project>

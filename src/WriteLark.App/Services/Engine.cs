@@ -41,7 +41,7 @@ public sealed class Engine : IAsyncDisposable
             if (a.ModelPath != b.ModelPath) _ = Local.StopAsync();
             if ((a.Mode, a.Level, a.Citation, a.Section, a.Live, a.Deep) != (b.Mode, b.Level, b.Citation, b.Section, b.Live, b.Deep) || !ReferenceEquals(a.Words, b.Words) || !ReferenceEquals(a.Locks, b.Locks) || !ReferenceEquals(a.OffAt, b.OffAt)) Refresh?.Invoke();
         };
-        Local.StateChanged += () => { if (Local.State == LocalState.Ready) Refresh?.Invoke(); };
+        Local.StateChanged += () => { if (Local.State == LocalState.Ready) Refresh?.Invoke(); else if (Local.State == LocalState.Failed) AppLog.Note("model did not start: " + Local.Failure); };
     }
 
     private static HashSet<string> Words(AppSettings s) => new(s.Words, StringComparer.OrdinalIgnoreCase);
