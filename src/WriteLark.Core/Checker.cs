@@ -115,7 +115,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
 
     private async Task<(List<Issue> Issues, bool More)> AddDeepAsync(string text, List<Issue> fast, int caret, CancellationToken ct)
     {
-        var sentences = TextTools.Sentences(text).Where(s => s.Length is >= 6 and <= 700).Where(s => { var t = text.Substring(s.Start, s.Length); return TextTools.HasEnglish(t) && !TextTools.IsMostlyCjk(t) && t.Contains(' '); }).ToList();
+        var sentences = TextTools.Sentences(text).SelectMany(s => TextTools.EnglishParts(text, s)).Where(s => s.Length is >= 6 and <= 700).Where(s => { var t = text.Substring(s.Start, s.Length); return TextTools.HasEnglish(t) && !TextTools.IsMostlyCjk(t) && t.Contains(' '); }).ToList();
         var found = new List<Issue>?[sentences.Count]; var clock = System.Diagnostics.Stopwatch.StartNew(); var left = false;
         await Task.WhenAll(Enumerable.Range(0, sentences.Count).OrderBy(k => caret < sentences[k].Start ? sentences[k].Start - caret : Math.Max(0, caret - sentences[k].End)).Select(async k =>
         {

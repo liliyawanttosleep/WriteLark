@@ -1,3 +1,4 @@
+using WriteLark.Contracts;
 using WriteLark.NativeHost;
 
 // Started by the browser: args[0] is the calling extension's origin. Nothing but frames may go to stdout.

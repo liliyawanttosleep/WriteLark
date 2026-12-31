@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>Fields</title><style>body{font:16px/1.5 Georgia;margin:30px;max-width:760px}textarea{width:600px;height:110px;font:15px/1.4 Arial;padding:9px}.ed{border:1px solid #999;padding:10px;min-height:90px;margin:14px 0;width:620px}.scroll{height:90px;overflow:auto}input{width:420px;font:15px Arial;padding:6px}</style>
+<textarea id="area"></textarea><p><input id="line" type="text" name="subject"></p>
+<div id="rich" class="ed" contenteditable="true"></div><div id="shadow"></div>
+<div class="ed scroll" id="long" contenteditable="true"></div>
+<p><input id="password" type="password"><input id="card" type="text" name="cardnumber" autocomplete="cc-number"><input id="mail" type="text" name="email"><input id="q" type="text" role="combobox" name="q"></p><textarea id="code" class="x" readonly>He go home.</textarea>
+<script>const s=document.getElementById('shadow').attachShadow({mode:'open'});s.innerHTML='<div id="in" contenteditable="true" style="border:1px solid #99c;min-height:50px;padding:8px;width:600px"></div>';window.inputs=0;document.addEventListener('input',()=>inputs++)</script>

@@ -15,6 +15,7 @@
     <ProjectReference Include="../WriteLark.Contracts/WriteLark.Contracts.csproj" />
     <ProjectReference Include="../WriteLark.Core/WriteLark.Core.csproj" />
     <ProjectReference Include="../WriteLark.Ai/WriteLark.Ai.csproj" />
+    <ProjectReference Include="../WriteLark.NativeHost/WriteLark.NativeHost.csproj" ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
     <PackageReference Include="WPF-UI" />
     <PackageReference Include="Hardcodet.NotifyIcon.Wpf" />
     <Using Include="System.IO" />
@@ -26,6 +27,11 @@
     <None Include="../../assets/dict.db;../../assets/extra-words.txt" Link="engine/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(Engines)x-harper/harper-ls.exe" Link="engine/harper-ls.exe" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(Engines)x-llama/llama-server.exe;$(Engines)x-llama/*.dll;$(Engines)x-llama/LICENSE*" Exclude="$(Engines)x-llama/ggml-rpc.dll" Link="engine/llama/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../extension/**" Exclude="../../extension/key.txt" Link="extension/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../extension/**" Link="extension/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- The browser starts WriteLarkHost.exe, which looks for the program beside itself. -->
+  <Target Name="CopyHost" AfterTargets="Build" Condition="'$(ArtifactsPath)' != ''">
+    <ItemGroup><HostFile Include="$(ArtifactsPath)/bin/WriteLark.NativeHost/$(Configuration.ToLowerInvariant())/WriteLarkHost.*" Exclude="**/*.pdb" /></ItemGroup>
+    <Copy SourceFiles="@(HostFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

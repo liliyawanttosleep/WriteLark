@@ -66,7 +66,14 @@ public sealed class Assistant(LocalModel local, Cloud cloud, Func<CloudConfig?> 
     {
         var sb = new StringBuilder(); var user = (around.Length > 0 ? $"<message_being_answered>\n{Tail(around, 2000)}\n</message_being_answered>\n" : "") + $"<text>\n{Tail(text, 4000)}\n</text>";
         await foreach (var p in RunAsync(action, Prompts.Next(tone), user, 400, ct).ConfigureAwait(false)) sb.Append(p);
-        return sb.ToString().Split('\n').Select(l => Regex.Replace(l.Trim(), @"^(?:\d+[.)]|[-*•])\s*", "")).Where(l => l.Contains("||")).Select(l => l.Split("||", 2)).Select(x => new NextIdea(x[0].Trim().Trim('"'), x[1].Trim())).Where(x => x.Text.Length > 0).Take(3).ToList();
+        return sb.ToString().Split('\n').Select(l => Regex.Replace(l.Trim(), @"^(?:\d+[.)]|[-*•])\s*", "")).Where(l => l.Contains("||")).Select(l => l.Split("||", 2)).Select(x => new NextIdea(x[0].Trim().Trim('"'), x[1].Trim())).Where(x => x.Text.Length > 0 && !AlreadySaid(x.Text)).DistinctBy(x => x.Text).Take(3).ToList();
+
+        bool AlreadySaid(string idea)
+        {
+            var words = Words(idea); if (words.Count == 0) return true;
+            return TextTools.Sentences(text).Select(s => Words(text.Substring(s.Start, s.Length))).Any(s => words.Count(s.Contains) > words.Count * .7);
+        }
+        static HashSet<string> Words(string s) => Regex.Matches(s.ToLowerInvariant(), @"[a-z0-9']+").Select(m => m.Value).ToHashSet();
     }
 
     /// <summary>Grey text after the cursor. Runs while typing, therefore on this computer only.</summary>

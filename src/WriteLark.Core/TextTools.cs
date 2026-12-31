@@ -49,6 +49,14 @@ public static partial class TextTools
     public static bool IsMostlyCjk(string text) { var c = Cjk().Count(text); return c > 0 && c * 3 > Latin().Count(text); }
     public static bool IsCjk(char c) => c is >= '\u3400' and <= '\u9fff' or >= '\u3040' and <= '\u30ff' or >= '\uac00' and <= '\ud7af';
 
+    /// <summary>The English stretches of a sentence that also has Chinese in it; the sentence itself if it has none.</summary>
+    public static IEnumerable<Span> EnglishParts(string text, Span s)
+    {
+        if (!Cjk().IsMatch(text.AsSpan(s.Start, s.Length))) return [s];
+        return EnglishPart().Matches(text.Substring(s.Start, s.Length)).Where(m => m.Value.Count(c => c == ' ') >= 2).Select(m => { var t = m.Value.TrimEnd(); return new Span(s.Start + m.Index, t.Length); });
+    }
+    [GeneratedRegex(@"[A-Za-z][^\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]*")] private static partial Regex EnglishPart();
+
     /// <summary>Sentences without surrounding white space. Line breaks always end one.</summary>
     public static List<Span> Sentences(string text)
     {

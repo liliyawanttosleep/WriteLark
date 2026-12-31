@@ -1,1 +1,16 @@
-{}
+{
+  "manifest_version": 3,
+  "name": "文雀 WriteLark",
+  "description": "写英文时检查语法和拼写，给出中文解释，并帮你改写和续写。需要同时运行文雀桌面程序。",
+  "version": "0.1.0",
+  "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt62QJ8YNiyhBrDbSN/f6yQdzoam9gE0i7lwmdo++QMFIsD+ZtoJbImjgWbPUiKPkQp7ct7W12qsfsp5yDmrFucD27weoE2Iq0wW+ScmupJTrDJDCIsD5ZXHo5/tmF8PHuzIOzcbBAg8hRVw59RT6qT8Q04M6o4s7jpyY9Bjde3V/fg81jNu+MyhxTFKL46pgXw8E+HGaTrG0EEp6m3kZUh0bflnReGfHQnGrjvARtlKX1sVVUQwCVN75irVSPIG8j4l9W/KdBOspOdBqSZyPxOUVqQ0zRRwhBtHjnD2quQvTs4m/TWNAI9rAgE5xtnIe0sEzh3yvEhERAYNE+oi44QIDAQAB",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
+  "background": { "service_worker": "sw.js" },
+  "permissions": ["nativeMessaging", "activeTab"],
+  "content_scripts": [
+    { "matches": ["http://*/*", "https://*/*"], "js": ["text.js", "content.js"], "all_frames": true, "match_origin_as_fallback": true, "run_at": "document_idle" }
+  ],
+  "content_security_policy": { "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'" }
+}
