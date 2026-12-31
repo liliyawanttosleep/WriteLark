@@ -30,6 +30,7 @@ public static class SceneDetector
         if (site.Host is not null && site.Mode is WritingMode.Academic or WritingMode.Chat) return Make(site.Mode, site.Host);
         if (context.App.Length > 0 && host.Length == 0 && Apps.TryGetValue(context.App, out var byApp) && byApp != WritingMode.Email) return Make(byApp, context.App);
 
+        if (site.Host is null && Personal(text) is { } own) return new Tone(WritingMode.General, 45, true, own);
         var byText = FromText(text);
         if (byText is { } t && t.Score >= 3) return t.Mode is WritingMode.Email or WritingMode.Business ? Mail(text, context, "文字像邮件") : Make(t.Mode, "文字特征", text);
         if (site.Host is not null) return Make(site.Mode, site.Host);
@@ -44,9 +45,14 @@ public static class SceneDetector
         return new Tone(WritingMode.General, Modes.DefaultLevel(WritingMode.General), true, "暂时看不出场景");
     }
 
+    /// <summary>A diary or a self-introduction begins like a mail but is none.</summary>
+    private static string? Personal(string text) => Regex.IsMatch(text, @"^\s*dear diary\b", RegexOptions.IgnoreCase) ? "文字像日记"
+        : Regex.IsMatch(text, @"^\s*(?:(?:hello|hi|good (?:morning|afternoon|evening))[,!]?\s+(?:everyone|everybody|all|class|guys|ladies and gentlemen|dear \w+)\b|(?:hello|hi)?[,!.]?\s*my name (?:is|call\w*)\b)", RegexOptions.IgnoreCase) && Regex.IsMatch(text, @"\b(?:my name|I am from|I'm from|I come from|years old|introduce myself|my hobby|my hobbies|in my family)\b", RegexOptions.IgnoreCase) ? "文字像自我介绍" : null;
+
     private static (WritingMode Mode, int Score)? FromText(string text)
     {
         var words = Count(text, @"\b\w+\b"); if (words < 3) return null;
+        if (Personal(text) is not null) return null;
         var scores = new Dictionary<WritingMode, int>
         {
             [WritingMode.Academic] = Math.Min(3, Count(text, @"\\(?:cite|ref|section|begin)|\bet al\.|\[\d+\]|\(\w+,? \d{4}\)")) * 2 + Math.Min(4, Count(text, @"\b(?:we propose|in this (?:paper|study|article)|our (?:results|findings|method|model|experiments)|hypothes[ie]s|p\s?[<=]\s?0?\.\d+|statistically significant|previous (?:studies|work|research)|literature|methodology|dataset|baseline|estimator|regression|theorem|participants were|state-of-the-art)\b")) + (Count(text, @"^\s*(?:Abstract|Introduction|Methods?|Results|Discussion|References)\s*$|\babstract\b[:.—-]") > 0 ? 2 : 0),
@@ -64,9 +70,10 @@ public static class SceneDetector
     {
         var all = text + "\n" + context.Nearby;
         var chatty = Count(text, @"\b(?:lol|haha+|gonna|wanna|thx|yeah|dude|bro|see ya|hang out|miss you|weekend plans)\b|:\)|!{2,}") * 2 + Count(text, @"^\s*(?:hey|yo)\b|\bcheers\b|\blove,");
-        var formal = Count(text, @"\b(?:dear (?:professor|prof\.?|dr\.?|mr\.?|mrs\.?|ms\.?|sir|madam|hiring|editor|committee|team)|yours (?:sincerely|faithfully)|sincerely|kind regards|would appreciate|at your earliest convenience|pursuant|invoice|contract|proposal|quotation|client|deadline|recommendation letter)\b") * 2
+        var teacher = Regex.IsMatch(text, @"^\s*(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))[,!]?\s+(?:professor|prof\b|dr\b|teacher|sir|madam)", RegexOptions.IgnoreCase) || Count(context.Nearby, @"\b(?:professor|prof\.)") > 0 ? 3 : 0;
+        var formal = teacher + Count(text, @"\b(?:dear (?:professor|prof\.?|dr\.?|mr\.?|mrs\.?|ms\.?|sir|madam|hiring|editor|committee|team)|yours (?:sincerely|faithfully)|sincerely|kind regards|would appreciate|at your earliest convenience|pursuant|invoice|contract|proposal|quotation|client|deadline|payment terms|price per|per unit|purchase order|nda|shipment|supplier|warranty|liability|recommendation letter)\b") * 2
             + Math.Min(2, Count(text, @"\b(?:i am writing to|regarding|best regards|please find attached|i would like to)\b")) - (Regex.IsMatch(text, @"^\s*(?:hi|hey|hello)\b", RegexOptions.IgnoreCase) ? 1 : 0)
-            + Math.Min(2, Count(context.Nearby + context.Title, @"\b(?:invoice|contract|proposal|quotation|purchase order|meeting|professor|application|interview|regards)\b"));
+            + Math.Min(2, Count(context.Nearby + context.Title, @"\b(?:invoice|contract|proposal|quotation|purchase order|payment terms|unit price|nda|supplier|shipment|meeting|professor|application|interview|regards)\b"));
         if (Count(text, @"\b(?:apply for|application for|cover letter|position of|hiring manager|my resume|my cv)\b") > 0) return new Tone(WritingMode.Job, 80, true, why + "，内容是求职");
         if (chatty >= 2 && chatty > formal) return new Tone(WritingMode.Chat, 20, true, why + "，语气像朋友");
         return formal >= 2 ? new Tone(WritingMode.Business, 70, true, why + "，内容较正式") : new Tone(WritingMode.Email, 40, true, why);

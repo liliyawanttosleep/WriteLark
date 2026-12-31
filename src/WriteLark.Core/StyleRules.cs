@@ -17,11 +17,11 @@ public sealed class StyleRules
             ("they'll", "they will"), ("that's", "that is"), ("there's", "there is"), ("let's", "let us"), ("it'll", "it will"));
         Words(45, "slang", "口语说法，换成更得体的表达", ("gonna", "going to"), ("wanna", "want to"), ("gotta", "have to"), ("kinda", "somewhat"), ("sorta", "somewhat"), ("lemme", "let me"), ("dunno", "do not know"), ("yeah", "yes"), ("yep", "yes"),
             ("nope", "no"), ("ain't", "is not"), ("u", "you"), ("ur", "your"), ("thx", "thank you"), ("pls", "please"), ("plz", "please"), ("btw", "by the way"), ("cuz", "because"), ("coz", "because"), ("lol", ""), ("omg", ""));
-        Words(65, "informal", "偏口语，正式文体可换用", ("kids", "children"), ("guys", "everyone"), ("get in touch", "contact"), ("a bunch of", "several"), ("tons of", "many"), ("lots of", "many|a large number of"), ("ASAP", "as soon as possible|at your earliest convenience"),
-            ("figure out", "determine|resolve"), ("find out", "determine|learn"), ("deal with", "address|handle"), ("sort out", "resolve"), ("super", "very|highly"), ("totally", "completely"), ("awesome", "excellent"), ("okay", "acceptable"), ("thanks", "thank you"));
+        Words(65, "informal", "偏口语，正式文体可换用", ("kids", "children"), ("guys", "everyone"), ("get in touch", "contact"), ("a bunch of", "several"), ("tons of", "many"), ("lots of", "many|a large number of"), ("ASAP", "as soon as possible"),
+            ("figure out", "determine|resolve"), ("find out", "determine|learn"), ("deal with", "address|handle"), ("sort out", "resolve"), ("super", "very|highly"), ("totally", "completely"), ("awesome", "excellent"), ("okay", "acceptable"), ("thanks", "thank you"), ("pretty good", "fairly good"), ("pretty bad", "rather poor"), ("really big", "very large|major"), ("a lot of", "many|much"), ("a lot", "considerably|greatly"));
         Words(72, "academic-word", "学术写作宜用更准确的词", true, ("a lot of", "many|much|a considerable amount of"), ("look at", "examine|investigate"), ("looked at", "examined|investigated"), ("show up", "appear"), ("big", "large|substantial"), ("bad", "poor|adverse"),
             ("get", "obtain"), ("gets", "obtains"), ("got", "obtained"), ("really", ""), ("very", ""), ("things", "factors|aspects"), ("stuff", "material"), ("nowadays", "currently"), ("besides", "in addition"), ("more and more", "increasingly"));
-        Words(55, "overclaim", "断言过强，学术写作宜留余地", true, ("prove that", "show that|suggest that"), ("proves that", "shows that|suggests that"), ("proved that", "showed that|suggested that"), ("obviously", ""), ("undoubtedly", ""), ("of course", ""),
+        Words(55, "overclaim", "断言过强，学术写作宜留余地", true, ("prove that", "show that|suggest that"), ("proves that", "shows that|suggests that"), ("proved that", "showed that|suggested that"), ("clearly demonstrates that", "suggests that|indicates that"), ("clearly demonstrate that", "suggest that|indicate that"), ("clearly shows that", "indicates that"), ("clearly show that", "indicate that"), ("it is obvious that", "the results suggest that"), ("we are the first to", "to our knowledge, we are the first to"), ("obviously", ""), ("undoubtedly", ""), ("of course", ""),
             ("perfectly", "well"), ("always", "typically|generally"), ("never", "rarely"), ("everyone knows that", "it is widely accepted that"));
         Words(0, 25, "stiff", "和朋友聊天可以说得更自然", ("utilize", "use"), ("commence", "start"), ("purchase", "buy"), ("regarding", "about"), ("I would appreciate it if you could", "could you"), ("at your earliest convenience", "when you're free"), ("Dear Sir or Madam", "Hi"), ("therefore", "so"), ("however", "but"));
         Add("exclamation", @"(?:!{2,}|！{2,})", 45, 101, false, _ => ["!", "."], "正式写作避免连续感叹号");
@@ -45,6 +45,10 @@ public sealed class StyleRules
     private void Add(string id, string pattern, int from, int to, bool academic, Func<Match, string[]> fix, string why, bool ignoreCase = true) =>
         _rules.Add(new Rule(id, new Regex(pattern, (ignoreCase ? RegexOptions.IgnoreCase : 0) | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200)), from, to, academic, fix, why));
 
+    private static readonly StyleRules One = new();
+    /// <summary>Contractions written out, for rewrites that must be formal. Quotations stay.</summary>
+    public static string Expand(string text) => Edits.Apply(text, One.Check(text, new Tone(WritingMode.Business, 61)).Where(i => i.Rule == "contraction" && i.Fixes.Count > 0).Select(i => new Edit(i.Start, i.Length, i.Original, i.Fixes[0].Text)));
+
     public List<Issue> Check(string text, Tone tone)
     {
         var found = new List<Issue>(); var quotes = Regex.Matches(text, "[\"“][^\"”\n]{2,300}[\"”]").Select(m => new Span(m.Index, m.Length)).ToList();
@@ -56,6 +60,7 @@ public sealed class StyleRules
                 if (quotes.Any(q => q.Touches(m.Index, m.Index + m.Length))) continue;
                 int start = m.Index, length = m.Length; var lead = m.Value.Length - m.Value.TrimStart().Length; start += lead; length -= lead;
                 var old = text.Substring(start, length);
+                if (r.Id == "overclaim" && old.StartsWith("prove", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(text[Math.Max(0, start - 400)..Math.Min(text.Length, start + length + 200)], @"\b(?:lemma|theorem|proposition|corollary|proof|estimator|bound|rate|converges?|inequality|minimax|asymptotic\w*|assumptions?)\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(text[start..Math.Min(text.Length, start + length + 160)], @"\bcaus\w+", RegexOptions.IgnoreCase)) continue;      // mathematics does prove
                 if (r.Id is "academic-word" && old.Equals("get", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(text[(start + length)..], @"^\s+(?:up|to|rid|used|along|back)\b")) continue;
                 var fixes = r.Fix(m).Select(f =>
                 {

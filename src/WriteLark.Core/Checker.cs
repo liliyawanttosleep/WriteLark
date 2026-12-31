@@ -9,6 +9,8 @@ public interface ISentenceCorrector
 {
     bool Ready { get; }
     Task<string?> CorrectAsync(string sentence, CancellationToken ct);
+    /// <summary>A second reading with other instructions, for a sentence that the first one returned as it was.</summary>
+    Task<string?> RecheckAsync(string sentence, CancellationToken ct) => Task.FromResult<string?>(null);
 }
 
 /// <summary>
@@ -54,6 +56,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
     private bool Wanted(string text, Issue i, Tone tone)
     {
         if (i.Kind == IssueKind.Spelling && (Personal.Contains(i.Original) || _known.Contains(i.Original))) return false;
+        if (i.Rule == "capital" && (AfterShort().IsMatch(text.AsSpan(Math.Max(0, i.Start - 12), Math.Min(12, i.Start))) || i.Start > 0 && text[..i.Start].TrimEnd(' ') is { Length: > 0 } lead && TextTools.IsCjk(lead[^1]))) return false;
         if (tone.Mode == WritingMode.Chat || tone.Level < 25)
         {   // Friends do not mind these.
             if (i.Rule is "capital" or "lower-i" or "punctuation" or "question-mark" or "however-comma" or "apostrophe" or "space-before-comma" or "missing") return false;
@@ -65,6 +68,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
 
     [GeneratedRegex(@"^(?:lol|lmao|rofl|omg|btw|idk|tbh|imo|imho|brb|cya|ya|yea|yeah|yep|nope|nah|thx|ty|np|pls|plz|gonna|wanna|gotta|kinda|sorta|lemme|gimme|dunno|cuz|coz|ur|u|r|bro|dude|sis|haha\w*|hehe\w*|hmm+|ahh*|ooh+|so{2,}|yes{2,}|no{2,}|we+ll|hey+|hi{2,}|luv|tmr|tmrw|tho|thru|bday|pic|pics|ikr|smh|fyi|asap|omw|ngl|fr|rn|jk|irl|ily|gn|gm|sup|wassup|y'all)$", RegexOptions.IgnoreCase)]
     private static partial Regex ChatWord();
+    [GeneratedRegex(@"(?:\bcf|\be\.g|\bi\.e|\bvs|\bal|\betc|\bapprox|\bresp|\bFig|\bEq|\bNo)\.\s*$")] private static partial Regex AfterShort();
 
     private async Task FillFastAsync(List<string> missing, CancellationToken ct)
     {
@@ -102,9 +106,14 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         if (Regex.Match(old, @"^(\w+)['’](?:ve|d|ll|re|s)$") is { Success: true } c && (book.Find(c.Groups[1].Value) is not null || c.Groups[1].Length < 4)) return null;                     // how've, cc'd, Mum'll
         if (old.Contains('-') && old.Split('-').All(w => w.Length < 2 || book.Find(w) is not null)) return null;
         var fixes = l.Fixes.Where(f => char.IsUpper(old[0]) || !char.IsUpper(f[0]) || f.Contains('\'') || l.Fixes.All(x => char.IsUpper(x[0]))).Where(f => !l.Fixes.Any(o => f == o + "s" || f == o + "'s")).Select(f => TextTools.MatchCase(old, f)).Distinct()
-            .OrderBy(f => Edits.Distance(f.ToLowerInvariant(), old.ToLowerInvariant()) + (book.Find(f) is { Rank: > 0 } r ? Math.Log10(r.Rank) / 3 : 2)).Take(3);
+            .OrderBy(f => Edits.Distance(f.ToLowerInvariant(), old.ToLowerInvariant()) + (book.Find(f) is { Rank: > 0 } r ? Math.Log10(r.Rank) / 3 : 2) - (Doubled().Replace(f, "$1") == Doubled().Replace(old, "$1") ? .6 : 0)).Take(3);
         return new Issue(l.Start, old.Length, IssueKind.Spelling, "spelling", old, fixes.Select(f => new Fix(f, book.Gloss(f))).ToList(), "拼写错误", "harper");
     }
+
+    /// <summary>The same letters in another order (wierdo, weirdo): a slip, however rare the word is.</summary>
+    private static bool Swapped(string a, string b) => a.Length == b.Length && a.Length > 4 && Edits.Distance(a.ToLowerInvariant(), b.ToLowerInvariant()) == 1 && a.ToLowerInvariant().Order().SequenceEqual(b.ToLowerInvariant().Order());
+
+    [GeneratedRegex(@"([a-z])\1")] private static partial Regex Doubled();
 
     private static bool AtSentenceStart(string text, int at)
     {
@@ -117,14 +126,15 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
 
     private async Task<(List<Issue> Issues, bool More)> AddDeepAsync(string text, List<Issue> fast, int caret, CancellationToken ct)
     {
-        var sentences = TextTools.Sentences(text).SelectMany(s => TextTools.EnglishParts(text, s)).Where(s => s.Length is >= 6 and <= 700).Where(s => { var t = text.Substring(s.Start, s.Length); return TextTools.HasEnglish(t) && !TextTools.IsMostlyCjk(t) && t.Contains(' '); }).ToList();
+        var math = TextTools.Protected(text); var sentences = TextTools.Sentences(text).SelectMany(s => TextTools.EnglishParts(text, s, 6)).Where(s => s.Length is >= 6 and <= 700 && !math.Any(h => h.Start <= s.Start && s.End <= h.End)).Where(s => { var t = text.Substring(s.Start, s.Length); return TextTools.HasEnglish(t) && !TextTools.IsMostlyCjk(t) && t.Contains(' '); }).ToList();
         var found = new List<Issue>?[sentences.Count]; var clock = System.Diagnostics.Stopwatch.StartNew(); var left = false;
         await Task.WhenAll(Enumerable.Range(0, sentences.Count).OrderBy(k => caret < sentences[k].Start ? sentences[k].Start - caret : Math.Max(0, caret - sentences[k].End)).Select(async k =>
         {
             var sentence = text.Substring(sentences[k].Start, sentences[k].Length);
-            if (_sentences.TryGetValue(sentence, out var known)) { found[k] = known; return; }
+            var past = PastBefore(text, sentences, k);
+            if (_sentences.TryGetValue(past + sentence, out var known)) { found[k] = known; return; }
             await _parallel.WaitAsync(ct).ConfigureAwait(false);
-            try { if (clock.ElapsedMilliseconds > TurnMs) left = true; else found[k] = await DeepAsync(sentence, ct).ConfigureAwait(false); }
+            try { if (clock.ElapsedMilliseconds > TurnMs) left = true; else found[k] = await DeepAsync(sentence, past, ct).ConfigureAwait(false); }
             finally { _parallel.Release(); }
         })).ConfigureAwait(false);
         var result = new List<Issue>(fast);
@@ -134,23 +144,76 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
             var s = sentences[k];
             foreach (var d in list.Select(i => i with { Start = i.Start + s.Start }))
             {
-                var at = result.FindIndex(x => x.Overlaps(d) || x.Source == "rules" && d.Start <= x.End + 1 && d.End >= x.Start - 1);      // side by side: likely the same mistake, corrected in two ways
+                var at = result.FindIndex(x => x.Overlaps(d) || x.Source == "rules" && d.Rule != "tense" && d.Start <= x.End + 1 && d.End >= x.Start - 1);      // side by side: likely the same mistake, corrected in two ways
                 if (at < 0) { result.Add(d); continue; }
                 var other = result[at];
                 if (other.Source == "rules") continue;
                 if (other.Kind == IssueKind.Spelling && (other.Start, other.Length) == (d.Start, d.Length) && d.Fixes.Count > 0)
                     // The model knows the context: its word goes first.
-                    result[at] = other with { Fixes = [d.Fixes[0], .. other.Fixes.Where(f => f.Text != d.Fixes[0].Text).Take(2)] };
+                {
+                    var first = Form(text, d); if (first is not null && !other.Fixes.Any(f => f.Text == first)) first = null;
+                    result[at] = other with { Fixes = [.. new[] { first is null ? d.Fixes[0] : other.Fixes.First(f => f.Text == first), d.Fixes[0] }.Concat(other.Fixes).DistinctBy(f => f.Text).Take(3)] };
+                }
                 else if (other.Kind != IssueKind.Spelling) result[at] = d;
                 else if (d.Start <= other.Start && d.End >= other.End) result[at] = d with { Kind = IssueKind.Spelling, Rule = "spelling", Why = d.Why == "拼写错误" ? d.Why : "拼写和语法：" + d.Why };
             }
             // A rare word that the model left as it is, and that no common word resembles closely, is a name or jargon and not a slip.
             if (_read.TryGetValue(text.Substring(s.Start, s.Length), out var after))
-                result.RemoveAll(x => x.Source == "harper" && x.Kind == IssueKind.Spelling && x.Start >= s.Start && x.End <= s.End && Regex.IsMatch(after, $@"(?<!\w){Regex.Escape(x.Original)}(?!\w)") && !x.Fixes.Any(f => book.Find(f.Text) is { Rank: > 0 and < 9000 } && Edits.Distance(f.Text.ToLowerInvariant(), x.Original.ToLowerInvariant()) <= (x.Original.Length > 5 ? 1 : 0)));
+                result.RemoveAll(x => x.Source == "harper" && x.Kind == IssueKind.Spelling && x.Start >= s.Start && x.End <= s.End && Regex.IsMatch(after, $@"(?<!\w){Regex.Escape(x.Original)}(?!\w)") && !x.Fixes.Any(f => Swapped(f.Text, x.Original)) && !x.Fixes.Any(f => book.Find(f.Text) is { Rank: > 0 and < 9000 } && Edits.Distance(f.Text.ToLowerInvariant(), x.Original.ToLowerInvariant()) <= (x.Original.Length > 5 ? 1 : 0)));
+            // Still shown, but not part of "correct everything": minimax -> minimal.
+            if (after is not null) for (var x = 0; x < result.Count; x++)
+                if (result[x] is { Source: "harper", Kind: IssueKind.Spelling } u && u.Start >= s.Start && u.End <= s.End && Regex.IsMatch(after, $@"(?<!\w){Regex.Escape(u.Original)}(?!\w)")) result[x] = u with { Unsure = true };
             // Where the model read the sentence and saw nothing wrong, Harper's grammar guesses are dropped.
             result.RemoveAll(x => x.Source == "harper" && x.Kind != IssueKind.Spelling && x.Start >= s.Start && x.End <= s.End && x.Rule is not ("repeat" or "capital"));
         }
         return (result, left);
+    }
+
+    [GeneratedRegex(@"\b(?:yesterday|last (?:night|week|month|year|summer|winter|spring|autumn|weekend|\w+day)|\w+ (?:days?|weeks?|months?|years?) ago|the other day|when I was (?:a |in )|in (?:19|20)\d\d)\b", RegexOptions.IgnoreCase)] private static partial Regex PastTime();
+    [GeneratedRegex(@"\b(?:now|today|tonight|tomorrow|every|usually|always|often|sometimes|never|generally|these days|nowadays|currently|next|soon|will|can|may|should|must|was|were|did|had)\b|'ll\b", RegexOptions.IgnoreCase)] private static partial Regex OtherTime();
+
+    /// <summary>The sentence shortly before, in the same paragraph, that says when it happened ("Yesterday I went to the park."), as corrected.</summary>
+    private string PastBefore(string text, List<Span> sentences, int k)
+    {
+        if (OtherTime().IsMatch(text.AsSpan(sentences[k].Start, sentences[k].Length)) || PastTime().IsMatch(text.AsSpan(sentences[k].Start, sentences[k].Length))) return "";
+        for (var j = k - 1; j >= Math.Max(0, k - 6) && !text.AsSpan(sentences[j].End, sentences[k].Start - sentences[j].End).Contains('\n'); j--)
+        {
+            var s = text.Substring(sentences[j].Start, sentences[j].Length); if (!PastTime().IsMatch(s) || s.Length > 160 || s[^1] is not ('.' or '!')) continue;
+            return (_read.TryGetValue(s, out var better) && !better.Contains('\n') ? better : s) + " ";
+        }
+        return "";
+    }
+
+    /// <summary>For a misspelt verb: the form that the writer typed ("recieve" -> receive), unless the model had a reason for another tense.</summary>
+    private string? Form(string text, Issue d)
+    {
+        if (d.Fixes[0].Text.Contains(' ') || book.Find(book.BaseOf(d.Fixes[0].Text)) is not { } root) return null;
+        var o = d.Original.ToLowerInvariant(); var near = root.Forms.Values.Append(root.Word).Where(f => f.All(char.IsLetter)).OrderBy(f => Edits.Distance(f.ToLowerInvariant(), o)).ThenBy(f => Math.Abs(f.Length - o.Length)).FirstOrDefault();
+        if (near is null || near.Equals(d.Fixes[0].Text, StringComparison.OrdinalIgnoreCase)) return null;
+        return NoReasonForPast(text, d.Start) ? TextTools.MatchCase(d.Original, near) : null;
+    }
+
+    private static bool NoReasonForPast(string text, int at)
+    {
+        var from = text.LastIndexOfAny(['.', '!', '?', '\n'], Math.Max(0, at - 1)) + 1; var to = text.IndexOfAny(['.', '!', '?', '\n'], at); var sentence = text[from..(to < 0 ? text.Length : to)];
+        return !Regex.IsMatch(sentence, @"\b(?:yesterday|ago|last|since|for (?:\w+ ){1,3}(?:days?|weeks?|months?|years?|hours?)|already|yet|just|ever|recently|lately|once|before|earlier|previous\w*|when|while|after|until|by the time|if|wish|in (?:19|20)\d\d|was|were|did|didn't|had|went|came|said|told|got|made|took|saw|felt|thought|[a-z]{3,}ed)\b|\bthis morning\b", RegexOptions.IgnoreCase)
+            && !Regex.IsMatch(text[from..at], @"\b(?:he|she|it|this|that|have|has|to|be|is|are|am|been|\w+'(?:ve|s))\s+(?:\w+ly\s+)?$", RegexOptions.IgnoreCase);
+    }
+
+    private async Task<List<Issue>?> DeepAsync(string sentence, string past, CancellationToken ct)
+    {
+        var alone = await DeepAsync(sentence, ct).ConfigureAwait(false); if (past.Length == 0 || alone is null) return alone;
+        if (_sentences.TryGetValue(past + sentence, out var known)) return known;
+        var better = _read.GetValueOrDefault(sentence, sentence); if (await corrector!.CorrectAsync(past + better, ct).ConfigureAwait(false) is not { } both) return alone;
+        var result = alone;
+        if (both.StartsWith(past, StringComparison.Ordinal) && Edits.Diff(better, both[past.Length..].Trim()) is { Count: > 0 } edits)
+        {   // Only changes of a full verb into the past are taken over; everything else was judged in the sentence itself.
+            var wanted = edits.Where(e => !e.Old.Contains(' ') && book.Past(e.Old).Equals(e.Text, StringComparison.OrdinalIgnoreCase) && !e.Old.Equals(e.Text, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (wanted.Count > 0) wanted.AddRange(edits.Where(e => (e.Old, e.Text) is ("is", "was") or ("are", "were") or ("am", "was")).Except(wanted));
+            result = FromModel(sentence, wanted.Count > 0 ? Edits.Apply(better, wanted) : better, true);
+        }
+        else if (both.StartsWith(past, StringComparison.Ordinal)) result = FromModel(sentence, better, true);
+        return _sentences[past + sentence] = result;
     }
 
     private async Task<List<Issue>?> DeepAsync(string sentence, CancellationToken ct)
@@ -158,11 +221,15 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         if (_sentences.TryGetValue(sentence, out var known)) return known;
         if (await corrector!.CorrectAsync(sentence, ct).ConfigureAwait(false) is not { } better) return null;
         if (_sentences.Count > 5000) { _sentences.Clear(); _read.Clear(); }
-        _read[sentence] = better; return _sentences[sentence] = FromModel(sentence, better);
+        _read[sentence] = better; var issues = FromModel(sentence, better);
+        // The model copies some longer sentences with their mistakes. Read again with other words; only plain grammar counts.
+        if (issues.Count == 0 && sentence.Count(c => c == ' ') >= 6 && await corrector.RecheckAsync(sentence, ct).ConfigureAwait(false) is { } again)
+            issues = FromModel(sentence, again).Where(i => i.Rule is "number" or "verb-form" || i.Rule == "agreement" && i.Fixes[0].Text is not ("was" or "were")).ToList();
+        return _sentences[sentence] = issues;
     }
 
     /// <summary>Accepts only small corrections. A model that starts to rewrite, or touches numbers or LaTeX, is ignored.</summary>
-    internal List<Issue> FromModel(string before, string after)
+    internal List<Issue> FromModel(string before, string after, bool past = false)
     {
         after = after.Trim();
         if (after.Length == 0 || after == before || after.Contains('\n') || TextTools.Lost(before, after).Count > 0) return [];
@@ -170,26 +237,47 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         if (!before.Contains('’')) after = after.Replace('’', '\''); else after = Regex.Replace(after, @"(?<=\w)'(?=\w)", "’");
         if (!before.Contains('“')) after = after.Replace('“', '"').Replace('”', '"');
         if (!before.Contains('—')) after = after.Replace("—", "-");
-        var edits = Edits.Diff(before, after); var words = Math.Max(1, before.Count(char.IsWhiteSpace) + 1);
+        var edits = Edits.Diff(before, after); Join(before, edits); var words = Math.Max(1, before.Count(char.IsWhiteSpace) + 1);
         if (edits.Sum(e => e.Old.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length) > Math.Max(4, words * 0.6)) return [];
         var list = new List<Issue>();
         foreach (var e in edits)
         {
-            if (e.Old == e.Text || SameWord(e.Old, e.Text)) continue;
+            if (e.Old == e.Text || SameWord(e.Old, e.Text) || (e.Old + e.Text).Any(TextTools.IsCjk)) continue;
             if (e.Start + e.Length == before.Length && e.Text.TrimEnd('.', '!') == e.Old.TrimEnd('.', '!')) continue;     // a missing full stop while typing
-            if (IsName(before, e) || IsTaste(before, e)) continue;
+            if (IsName(before, e) || IsTaste(before, e) || !past && IsOnlyTense(before, e)) continue;
             var (kind, rule, why) = Edits.Explain(e.Old, e.Text, book);
             list.Add(new Issue(e.Start, e.Length, kind, rule, e.Old, [new Fix(e.Text, book.Gloss(e.Text))], why, "model"));
         }
         return list;
     }
 
+    /// <summary>"is maybe" -> "might be" came out as two changes that only make sense together.</summary>
+    private void Join(string before, List<Edit> edits)
+    {
+        for (var i = 1; i < edits.Count; i++)
+        {
+            var (l, r) = (edits[i - 1], edits[i]); if (before[(l.Start + l.Length)..r.Start] != " " || l.Old.Contains(' ') || r.Old.Contains(' ')) continue;
+            if (Edits.Explain(l.Old, l.Text, book).Rule is not ("word-choice" or "confusable") && Edits.Explain(r.Old, r.Text, book).Rule is not ("word-choice" or "confusable") || book.Find(l.Old) is null || book.Find(r.Old) is null) continue;
+            edits[i - 1] = new Edit(l.Start, r.Start + r.Length - l.Start, l.Old + " " + r.Old, l.Text + " " + r.Text); edits.RemoveAt(i--);
+        }
+    }
+
     /// <summary>colour/color, don't/do not, ok/okay: a matter of taste, not a mistake.</summary>
     private static bool SameWord(string a, string b)
     {
         static string N(string s) => Regex.Replace(Regex.Replace(s.ToLowerInvariant().Replace('’', '\''), "n't\\b", " not").Replace("ca not", "cannot").Replace("wo not", "will not").Replace("can not", "cannot"), "'(m|re|ll|ve)\\b", m => m.Groups[1].Value switch { "m" => " am", "re" => " are", "ll" => " will", _ => " have" })
-            .Replace("isation", "ization").Replace("ise", "ize").Replace("ising", "izing").Replace("our", "or").Replace("ogue", "og").Replace("tre", "ter").Replace("lling", "ling").Replace("lled", "led");
+            .Replace("practise", "practice").Replace("licence", "license").Replace("judgement", "judgment").Replace("mr.", "mr").Replace("mrs.", "mrs").Replace("dr.", "dr").Replace("ms.", "ms").Replace("isation", "ization").Replace("ise", "ize").Replace("ising", "izing").Replace("our", "or").Replace("ogue", "og").Replace("tre", "ter").Replace("lling", "ling").Replace("lled", "led");
         return a != b && N(a) == N(b) && !a.Equals(b, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>"We open too many tabs" -> "opened": nothing in the sentence speaks for the past, and the present is correct.</summary>
+    private bool IsOnlyTense(string text, Edit e)
+    {
+        var o = e.Old.Trim().ToLowerInvariant(); var n = Regex.Replace(e.Text.Trim().ToLowerInvariant(), @"^(?:have|has|had)\s+", "");
+        if (o.Contains(' ') || n.Contains(' ') || o.Length == 0 || n.Length == 0 || book.Find(o) is not { } w || !w.Is('v') || book.BaseOf(o) != o && book.Third(book.BaseOf(o)) != o || book.BaseOf(n) != book.BaseOf(o)) return false;
+        var root = book.BaseOf(o); if (n != book.Past(root) && n != book.Participle(root) || n == o) return false;
+        if (book.BaseOf(o) == o && Regex.Match(text[..e.Start], @"(\w+)\s+$") is { Success: true } s && book.Find(s.Groups[1].Value) is { } subject && subject.Is('n') && !subject.Is('p') && book.BaseOf(subject.Word) == subject.Word.ToLowerInvariant() && subject.Word.ToLowerInvariant() is not ("people" or "police" or "i" or "you" or "we" or "they")) return false;      // My mother buy
+        return NoReasonForPast(text, e.Start);
     }
 
     /// <summary>Correct in good English, whatever the model prefers: no serial comma, "suggest that he go", "the jury have".</summary>
@@ -197,7 +285,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
     {
         var after = text[(e.Start + e.Length)..];
         if (e.Text.TrimEnd() == e.Old.TrimEnd() + "," && Regex.IsMatch(after, @"^\s*(?:and|or|but|because)\b") || e.Text.Trim() == "," && Regex.IsMatch(after, @"^\s*(?:and|or)\b")) return true;
-        var sentence = text[..e.Start];
+        var sentence = text[..e.Start]; if (e.Old == "them" && e.Text.StartsWith("which", StringComparison.Ordinal) || Regex.IsMatch(e.Old, @"^cc['’]?d$", RegexOptions.IgnoreCase)) return true;
         if (Regex.IsMatch(e.Text, "^" + Regex.Escape(e.Old) + "e?s$") && Regex.IsMatch(sentence, @"\b(?:essential|important|vital|necessary|crucial|imperative|suggest\w*|recommend\w*|insist\w*|request\w*|demand\w*|propos\w*|requir\w*)\s+that\b[^.!?;]*$", RegexOptions.IgnoreCase)) return true;
         return e.Old is "have" or "are" or "were" && e.Text is "has" or "is" or "was" && Regex.IsMatch(sentence, @"\b(?:jury|team|committee|staff|government|family|police|crew|audience|board|public|couple|band|club|company|majority|number of \w+)\s+$", RegexOptions.IgnoreCase);
     }

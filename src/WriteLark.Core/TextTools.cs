@@ -10,7 +10,7 @@ public readonly record struct Span(int Start, int Length)
 
 public static partial class TextTools
 {
-    [GeneratedRegex(@"\$\$[\s\S]+?\$\$|\$(?!\s|\d+(?:[.,]\d+)*(?:\s|$))[^$\n]+?\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]|\\(?:cite|ref|label|eqref|autoref|citep|citet|url|includegraphics|begin|end|input|bibliography\w*)\*?(?:\[[^\]]*\])*\{[^}]*\}|\\[A-Za-z]+\*?|```[\s\S]*?```|`[^`\n]+`|https?://\S+|www\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w@])[@#]\w+|\b[A-Za-z]:\\\S+|\[\d+(?:\s*[,–-]\s*\d+)*\]|\((?:(?:see |e\.g\.,? |cf\. )?[A-Z][\w'’-]+(?: (?:et al\.|(?:and|&) [A-Z][\w'’-]+))?,? \d{4}[a-z]?(?:, pp?\. ?[\d–-]+)?(?:; )?)+\)")]
+    [GeneratedRegex(@"\\begin\{(?<env>equation|align|alignat|gather|multline|eqnarray|displaymath|math|flalign|split|tabular|array|verbatim|lstlisting|tikzpicture|algorithm|algorithmic|thebibliography)\*?\}[\s\S]*?(?:\\end\{\k<env>\*?\}|\n\s*\n|\z)|\$\$[\s\S]+?\$\$|\$(?!\s|\d+(?:[.,]\d+)*(?:\s|$))[^$\n]+?\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]|\\(?:cite|ref|label|eqref|autoref|citep|citet|url|includegraphics|begin|end|input|bibliography\w*)\*?(?:\[[^\]]*\])*\{[^}]*\}|\\[A-Za-z]+\*?|```[\s\S]*?```|`[^`\n]+`|https?://\S+|www\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w@])[@#]\w+|\b[A-Za-z]:\\\S+|\[\d+(?:\s*[,–-]\s*\d+)*\]|\((?:(?:see |e\.g\.,? |cf\. )?[A-Z][\w'’-]+(?: (?:et al\.|(?:and|&) [A-Z][\w'’-]+))?,? \d{4}[a-z]?(?:, pp?\. ?[\d–-]+)?(?:; )?)+\)")]
     private static partial Regex ProtectedPattern();
 
     [GeneratedRegex(@"\d+(?:[.,:/]\d+)*%?")] private static partial Regex Number();
@@ -28,8 +28,13 @@ public static partial class TextTools
         var parts = Protected(text);
         var keep = parts.Select(p => text.Substring(p.Start, p.Length)).ToList();
         keep.AddRange(Number().Matches(text).Where(m => !parts.Any(p => p.Touches(m.Index, m.Index + m.Length))).Select(m => m.Value));
+        keep.AddRange(NumberWord().Matches(text).Select(m => m.Value));
         return keep;
     }
+    [GeneratedRegex(@"\b(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|hundred|thousand|million|billion|dozen)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex NumberWord();
+
+    private static readonly string[] Small = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 
     /// <summary>Items of the original that a rewrite lost or changed.</summary>
     public static List<string> Lost(string before, string after)
@@ -37,11 +42,55 @@ public static partial class TextTools
         var left = after; var lost = new List<string>();
         foreach (var item in MustKeep(before).OrderByDescending(x => x.Length))
         {
-            var at = left.IndexOf(item, StringComparison.Ordinal);
+            var at = left.IndexOf(item, char.IsLetter(item[0]) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+            if (at < 0 && int.TryParse(item, out var n) && n < Small.Length && Regex.IsMatch(left, $@"\b{Small[n]}\b", RegexOptions.IgnoreCase)) continue;       // 3 -> three
             if (at < 0) lost.Add(item); else left = left.Remove(at, item.Length).Insert(at, " ");
         }
         return lost;
     }
+
+    private static readonly HashSet<string> Empty = [.. "the a an and or but of to in on at for with by from as is are was were be been being have has had do does did will would can could shall should i you he she it we they me him her us them my your his its our their this that these those there here not no so if then than very really just also too about into out up down over more most some any all".Split(' ')];
+    private static List<string> Stems(string s) => Word().Matches(s.ToLowerInvariant()).Select(m => m.Value).Where(w => !Empty.Contains(w)).Select(w => w.Length > 5 ? w[..5] : w).ToList();
+    [GeneratedRegex(@"[a-z]+(?:'[a-z]+)?")] private static partial Regex Word();
+
+    /// <summary>Sentences of the original of which practically nothing is left.</summary>
+    public static List<string> Dropped(string before, string after)
+    {
+        var there = Stems(after).ToHashSet();
+        return Sentences(before).Select(s => before.Substring(s.Start, s.Length)).Where(s => Stems(s) is { Count: >= 4 } w && w.Count(there.Contains) < w.Count * .34).ToList();
+    }
+
+    /// <summary>Two sentences that say nearly the same.</summary>
+    public static bool Alike(string a, string b) { var x = Stems(a).ToHashSet(); var y = Stems(b).ToHashSet(); return Math.Min(x.Count, y.Count) >= 4 && x.Count(y.Contains) >= Math.Max(x.Count, y.Count) * .7; }
+
+    [GeneratedRegex(@"\b(?:significant(?:ly)?|excellent|outstanding|exceptional(?:ly)?|superior(?:ity)?|remarkabl[ey]|meticulous(?:ly)?|undoubtedly|clearly|definitely|certainly|always|never|perfect(?:ly)?|guarantees?|guaranteed|proves?|proven|demonstrates? that|crucial|vital|competent|extensive(?:ly)?|substantial(?:ly)?|considerabl[ey]|dramatic(?:ally)?|severe(?:ly)?|unparalleled|groundbreaking|state-of-the-art|optimal|without hesitation|must|high(?:ly)? effective)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Strong();
+    [GeneratedRegex(@"\b(?:may|might|could|perhaps|possibly|probably|likely|seems?|seemed|appears?|appeared|suggests?|suggested|potentially|tends? to|roughly|approximately|about|around|nearly|almost|partly|somewhat|not yet|not sure|uncertain|unclear)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Hedge();
+
+    /// <summary>Words that make a statement stronger and were not there before, and hedges that disappeared.</summary>
+    public static (List<string> Stronger, bool HedgeLost) Shifted(string before, string after)
+    {
+        static string Key(string w) => w.ToLowerInvariant()[..Math.Min(w.Length, 6)];
+        var had = Strong().Matches(before).Select(m => Key(m.Value)).ToHashSet();
+        if (Regex.IsMatch(before, @"\bprove[sdn]?\b", RegexOptions.IgnoreCase)) had.UnionWith(["demons", "proves", "proven"]);
+        if (Much().IsMatch(before)) had.UnionWith(["consid", "substa"]);
+        return (Strong().Matches(after).Where(m => !had.Contains(Key(m.Value))).Select(m => m.Value.ToLowerInvariant()).Distinct().ToList(), Hedge().Count(before) > Hedge().Count(after) && Hedge().Count(after) == 0);
+    }
+
+    [GeneratedRegex(@"\b(?:a lot|lots|much|far|big(?:ger|gest)?|great(?:ly)?|large(?:ly|r)?|huge|very|many)\b", RegexOptions.IgnoreCase)] private static partial Regex Much();
+
+    /// <summary>"Significant" has a meaning of its own in research: it only stays when the writer said it.</summary>
+    public static string NotSignificant(string before, string after) => Regex.IsMatch(before, @"\bsignifican", RegexOptions.IgnoreCase) || !Much().IsMatch(before) ? after
+        : Regex.Replace(Regex.Replace(after, @"\b([Ss])ignificantly\b", m => m.Value[0] == 'S' ? "Considerably" : "considerably"), @"\b(a )?significant\b", m => m.Groups[1].Value + "considerable");
+
+    private static readonly (string Name, Regex Is)[] Limits =
+    [
+        ("a lowest limit became a highest one", new(@"\b(?:maximum|at most|no more than|not more than|highest|cannot exceed|can't exceed|upper limit|up to)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+        ("a highest limit became a lowest one", new(@"\b(?:minimum|at least|no less than|not less than|lowest|cannot go below|can't go below|lower limit|no lower than)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+    ];
+    /// <summary>"As far as we can go" for a price must not turn into "the maximum we can agree to": a limit may keep its direction, never get a new one.</summary>
+    public static IEnumerable<string> LimitsTurned(string before, string after) => Limits.Where(l => l.Is.IsMatch(after) && !l.Is.IsMatch(before)).Select(l => l.Name + ": keep the wording of the limit");
 
     public static bool HasEnglish(string text) => Latin().Count(text) >= 2;
 
@@ -50,8 +99,9 @@ public static partial class TextTools
     public static bool IsCjk(char c) => c is >= '\u3400' and <= '\u9fff' or >= '\u3040' and <= '\u30ff' or >= '\uac00' and <= '\ud7af';
 
     /// <summary>The English stretches of a sentence that also has Chinese in it; the sentence itself if it has none.</summary>
-    public static IEnumerable<Span> EnglishParts(string text, Span s)
+    public static IEnumerable<Span> EnglishParts(string text, Span s, int whole = 0)
     {
+        if (whole > 0 && Cjk().Count(text.Substring(s.Start, s.Length)) is > 0 and var few && few <= whole && text.AsSpan(s.Start, s.Length).Count(' ') >= 4) return [s];      // "My 老师 say ..." is one sentence
         if (!Cjk().IsMatch(text.AsSpan(s.Start, s.Length))) return [s];
         return EnglishPart().Matches(text.Substring(s.Start, s.Length)).Where(m => m.Value.Count(c => c == ' ') >= 2).Select(m => { var t = m.Value.TrimEnd(); return new Span(s.Start + m.Index, t.Length); });
     }

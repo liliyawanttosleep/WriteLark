@@ -49,7 +49,7 @@ public sealed class TonePicker : StackPanel
             if (!_save.IsEnabled) _level.Value = s.Level ?? (s.Mode is { } x ? Modes.DefaultLevel(x) : now.Level);
             var academic = (s.Mode ?? now.Mode) == WritingMode.Academic; _academic.Visibility = academic ? Visibility.Visible : Visibility.Collapsed; _name.Text = academic ? "学术浓度" : "正式度";
             _section.SelectedIndex = Math.Max(0, Array.FindIndex(Sections, a => a.Id == s.Section)); _citation.SelectedIndex = Math.Max(0, Array.FindIndex(Citations, a => a.Id == s.Citation));
-            _note.Text = s.Mode is null && s.Level is null ? $"现在是自动：{Modes.NameOf(now.Mode)} · {now.Level}（{now.Reason}）" : "已按你的选择固定，在所有软件里都生效。";
+            _note.Text = s.Mode is null && s.Level is null ? $"现在是自动：{Modes.NameOf(now.Mode)} · {now.Level}（{now.Reason}）" : (s.Mode is null ? $"正式度已固定为 {s.Level}，场景仍自动判断。" : "已按你的选择固定，") + "在所有软件里都生效。";
             Say();
         }
         finally { _loading = false; }

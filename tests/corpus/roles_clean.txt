@@ -1,0 +1,13 @@
+# From role tests, round 1: correct text that was flagged
+personal|We open too many tabs and answer too many messages.
+personal|You spend more than that looking for your keys.
+academic|There is no a priori reason to expect a difference.
+academic|This point has been made before; cf. the remarks of the second reviewer.
+academic|Our estimator attains the minimax rate under heavy tails.
+british|Children will have to practise patience.
+british|I met Mr Hall at the conference in Leeds.
+academic|He has published four papers, one of them in Biometrika.
+personal|I burn the toast every morning, and my neighbour smells it.
+business|We ship the goods FOB Shanghai and send you the documents by EOD Friday.
+mixed|My 老师 says that I am a good student.
+academic|We prove that the estimator achieves the optimal rate.

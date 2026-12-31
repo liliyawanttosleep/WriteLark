@@ -65,7 +65,7 @@ public class CloudTests
         var f = new FakeService { Answer = _ => throw new InvalidOperationException("cloud was called") }; var cloud = new Cloud(new HttpClient(f));
         await using var local = new LocalModel("missing.exe", () => null);
         var a = new Assistant(local, cloud, () => new("https://x.example/v1", "k", "m", ApiKind.OpenAiCompatible));
-        Assert.Equal("", await a.CompleteAsync("I am writing to ask whether", new Tone(WritingMode.Email, 40), default));
+        Assert.Equal("", await a.CompleteAsync("I am writing to ask whether", "", new Tone(WritingMode.Email, 40), default));
         await using var harper = new HarperClient(Path.Combine(Repo.Root, "data/downloads/x-harper/harper-ls.exe"), ChildProcesses.Add);
         await new Checker(harper, Repo.Book, new SkipTracker(), local).CheckAsync("He go home.", new(), new Tone(WritingMode.General, 50), true);
         Assert.Empty(f.Seen);

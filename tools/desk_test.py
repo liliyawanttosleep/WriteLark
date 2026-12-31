@@ -28,7 +28,7 @@ def common(rig, name):
         until('next card', lambda s: s['card'] == 'go'); assert rig('get').startswith('I received your letter'), rig('get'); app('click', '改为 goes'); until('no more', lambda s: not s['places']); assert 'She goes home' in rig('get'), rig('get')
         rig('undo'); assert 'She go home' in rig('get') and 'received' in rig('get') or name != 'word', rig('get')
     def ghost():
-        rig('set', ''); rig('type', 'Dear Mr. Reed,\nThank you for your message about the invoice. We will', 12); s = until('ghost', lambda s: s['ghost']); app('live-shot', os.path.join(data, name + '-ghost.png'), 'ghost'); app('live-ghost', 'yes'); time.sleep(.4); assert s['ghost'].strip()[:12] in rig('get'), rig('get'); return s['ghost']
+        rig('set', ''); rig('type', 'Dear Mr. Reed,\nThank you for your message about the invoice. If you have any questions, please do not', 12); s = until('ghost', lambda s: s['ghost']); app('live-shot', os.path.join(data, name + '-ghost.png'), 'ghost'); app('live-ghost', 'yes'); time.sleep(.4); assert s['ghost'].strip()[:12] in rig('get'), rig('get'); return s['ghost']
     def panel():
         rig('set', 'We discussed about the plan.\nHe have two brother.'); rig('caret', -1); until('text', lambda s: s['issues']); app('live-panel'); time.sleep(.5); end = time.time() + 10
         while time.time() < end and 'clicked' not in (r := app('click', '一键修正')): time.sleep(.2)

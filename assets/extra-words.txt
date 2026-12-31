@@ -2,3 +2,4 @@ heteroskedasticity heteroskedastic homoskedasticity homoskedastic heteroscedasti
 libitum
 i.i.d
 gonna
+minimax minimaxity priori posteriori facto vitro vivo situ silico alia mutandis quantile quantiles sublinear submodular subgaussian ridgeless isotonic pointwise elementwise cointegrated bootstrapped winsorized copula copulas lasso et al cf viz ibid

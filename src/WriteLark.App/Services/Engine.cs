@@ -33,7 +33,7 @@ public sealed class Engine : IAsyncDisposable
         Models = new ModelStore(paths, settings);
         Local = new LocalModel(paths.Llama, () => Models.File) { Shared = App.IsTrial && Environment.GetEnvironmentVariable("WRITELARK_TRIAL_MODEL") is { Length: > 0 } at && at.StartsWith("http://127.0.0.1:", StringComparison.Ordinal) ? at : null, Enabled = settings.Current.Deep || settings.Current.Completion, IdleMinutes = settings.Current.ModelIdleMinutes };
         Checker = new Checker(_harper, Book, new SkipTracker(), Local, File.ReadAllText(paths.ExtraWords).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) { Personal = Words(settings.Current) };
-        Assistant = new Assistant(Local, Cloud, settings.Cloud);
+        Assistant = new Assistant(Local, Cloud, settings.Cloud) { Corrector = CorrectAsync };
         settings.Changed += (a, b) =>
         {
             Local.Enabled = b.Deep || b.Completion; Local.IdleMinutes = b.ModelIdleMinutes;
@@ -63,6 +63,14 @@ public sealed class Engine : IAsyncDisposable
         return tone.Mode == WritingMode.Academic ? tone with { Citation = s.Citation, Section = s.Section.Length > 0 ? s.Section : tone.Section } : tone;
     }
 
+    /// <summary>What "correct everything" would make of a text, without the words that the user wants to keep in this document.</summary>
+    private async Task<string> CorrectAsync(string text, string doc, CancellationToken ct)
+    {
+        CheckResult r; var turns = 0; var own = new FieldContext(DocId: "rewrite" + text.GetHashCode()); var tone = new Tone(WritingMode.General, 50);
+        do r = await Checker.CheckAsync(text, own, tone, true, ct).ConfigureAwait(false); while (r.More && ++turns < 200);
+        return Edits.Apply(text, r.Issues.Where(i => i.Kind != IssueKind.Style && !i.Unsure && i.Fixes.Count > 0 && !Checker.Skips.IsSkipped(doc, i)).Select(i => new Edit(i.Start, i.Length, i.Original, i.Fixes[0].Text)));
+    }
+
     /// <summary>A newer check of the same field ends the older one, so that fast typing never queues up work.</summary>
     public async Task<CheckResult> CheckAsync(string text, FieldContext c, bool deep, CancellationToken ct)
     {
@@ -78,7 +86,7 @@ public sealed class Engine : IAsyncDisposable
     {
         if (!Settings.Current.Completion || !Active(c)) return "";
         Local.Wake();
-        return await Assistant.CompleteAsync(before, ToneFor(before, c), ct).ConfigureAwait(false);
+        return await Assistant.CompleteAsync(before, c.Nearby, ToneFor(before, c), ct).ConfigureAwait(false);
     }
 
     public void Learn(string word) { word = word.Trim(); if (word.Length is > 0 and < 60) Settings.Update(s => s.Words.Contains(word, StringComparer.OrdinalIgnoreCase) ? s : s with { Words = [.. s.Words, word] }); }

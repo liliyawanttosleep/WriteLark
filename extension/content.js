@@ -91,7 +91,7 @@
       const d = r.data, more = turn > 0 && d.more, keep = d.deepReady && (turn === 0 || more);
       // The quick look must not make findings of the thorough one flicker.
       issues = keep ? [...d.issues, ...issues.filter(o => o.source === 'model' && text.substr(o.start, o.length) === o.original && !d.issues.some(n => n.start < o.start + o.length && o.start < n.start + n.length || n.start === o.start))].sort((x, y) => x.start - y.start) : d.issues;
-      result = d; if (open && !card.hidden) { const i = issues.find(i => i.start === open.start && i.original === open.original); if (i && i.fixes[0]?.text !== open.fixes[0]?.text) { paint(); openCard(i, byKey); } } draw(); showBadge(); if (!panel.hidden && !working) listIssues();
+      result = d; if (open && !card.hidden) { const i = issues.find(i => i.start === open.start && i.original === open.original); if (i && i.fixes[0]?.text !== open.fixes[0]?.text) { paint(); openCard(i, byKey); } } draw(); showBadge(); if (working && shown && T.read(field).text.substr(shown.start, shown.text.length) !== shown.text) working = false; if (!panel.hidden && !working) listIssues();
       if (!d.deepReady || turn > 0 && !d.more) break;
     }
     setTimeout(draw, Math.max(0, 1250 - (Date.now() - typedAt)));
@@ -163,26 +163,28 @@
   function nextCard(from) { const i = issues.find(i => i.start >= from && places.some(p => p.issue === i)) ?? null; if (i) openCard(i, byKey); else closeCard(); }
   async function accept(i, f) {
     const key = byKey; doc = T.read(field); if (doc.text.substr(i.start, i.length) !== i.original) { closeCard(); schedule(0); return; }
-    busy = true; await T.replace(field, i.start, i.start + i.length, f.text); changed(); busy = false; issues = issues.filter(x => x !== i); paint(); byKey = key; nextCard(i.start); showBadge(); if (!panel.hidden && !working) listIssues();
+    const c = T.caret(field, doc), e = { start: i.start, length: i.length, text: f.text }; busy = true; await T.replace(field, i.start, i.start + i.length, f.text); if (c >= 0) T.setCaret(field, T.moved(c, [e])); changed(); busy = false; issues = issues.filter(x => x !== i); paint(); byKey = key; nextCard(i.start); showBadge(); if (!panel.hidden && !working) listIssues();
   }
-  async function apply(edits) { busy = true; closeCard(); batch = await T.replaceAll(field, edits); changed(); busy = false; schedule(50); }
-  const fixAll = () => apply(issues.filter(i => i.kind !== 'style' && i.fixes.length).map(i => ({ start: i.start, length: i.length, text: i.fixes[0].text })));
+  async function apply(edits) { doc = T.read(field); const c = T.caret(field, doc); busy = true; closeCard(); batch = await T.replaceAll(field, edits); if (c >= 0) T.setCaret(field, T.moved(c, edits)); changed(); busy = false; schedule(50); }
+  const fixAll = () => apply(issues.filter(i => i.kind !== 'style' && !i.unsure && i.fixes.length).map(i => ({ start: i.start, length: i.length, text: i.fixes[0].text })));
 
   // ---- panel
   let working = false, job = 0; const body = el('div', { className: 'body' });
   function togglePanel() { if (!panel.hidden) { panel.hidden = true; return; } closeCard(); bar.hidden = true; working = false; fillPanel(); }
   const GOALS = [['improve', '润色'], ['formal', '更正式'], ['natural', '更自然'], ['concise', '更简洁'], ['polite', '更礼貌'], ['academic', '学术化']];
+  // The two or three rewrites that fit the scene, for the short bar.
+  const barGoals = () => { const m = result?.tone?.mode, want = m === 'academic' ? ['improve', 'academic', 'concise', 'natural'] : m === 'email' || m === 'business' ? ['improve', 'polite', 'formal', 'concise'] : ['improve', 'formal', 'natural', 'concise']; return want.map(g => GOALS.find(x => x[0] === g)); };
   function fillPanel() {
     if (!state) return; const t = result?.tone, academic = t?.mode === 'academic', value = el('span', { textContent: t?.level ?? '' });
     const here = el('input', { type: 'checkbox', checked: true }); let timer;
     const set = (mode, level) => ask({ type: 'tone', here: here.checked, mode, level, context: context() }).then(r => { if (r.ok) { state = r.data; schedule(0); } });
     const mode = el('select', { attrs: { 'aria-label': '写作场景' }, on: { change: () => set(mode.value || null, null).then(() => setTimeout(fillPanel, 350)) } }, el('option', { value: '', textContent: t?.auto ? `自动：${result.toneName}` : '自动' }), ...state.modes.map(m => el('option', { value: m.id, textContent: m.name }))); mode.value = state.mode ?? '';
-    const level = el('input', { type: 'range', min: 0, max: 100, value: t?.level ?? 50, attrs: { 'aria-label': academic ? '学术浓度' : '正式度' }, on: { input: () => { value.textContent = level.value; clearTimeout(timer); timer = setTimeout(() => set(state.mode, +level.value), 120); } } });
+    const level = el('input', { type: 'range', min: 0, max: 100, value: t?.level ?? 50, attrs: { 'aria-label': academic ? '学术浓度' : '正式度' }, on: { input: () => { value.textContent = level.value; clearTimeout(timer); timer = setTimeout(() => set(state.mode, +level.value).then(() => setTimeout(fillPanel, 350)), 160); } } });
     fill(panel, el('div', { className: 'head' }, el('strong', { textContent: '文雀' }), btn('×', () => { panel.hidden = true; }, 'x', '关闭')),
-      el('div', { className: 'tone' }, mode, el('label', {}, academic ? '学术浓度 ' : '正式度 ', value), level, el('label', { className: 'here' }, here, '只用于这个网站')),
-      el('div', { className: 'acts' }, btn('全部修正', fixAll, 'main', '改正所有拼写和语法问题'), ...GOALS.map(([g, n]) => btn(n, () => rewrite(g))), btn('整体建议', review), btn('接下来写什么', nextIdeas)),
+      el('div', { className: 'tone' }, mode, el('label', {}, academic ? '学术浓度 ' : '正式度 ', value), level, t && !t.auto ? el('div', { className: 'fixed' }, el('small', { textContent: t.reason ? '已固定（' + t.reason + '）' : '已固定' }), btn('恢复自动', () => ask({ type: 'tone', here: !!state.lockedHere, mode: null, level: null, context: context() }).then(r => { if (r.ok) { state = r.data; schedule(0); setTimeout(fillPanel, 350); } }))) : null, el('label', { className: 'here' }, here, '只用于这个网站')),
+      el('div', { className: 'acts' }, btn('一键修正', fixAll, 'main', '改正所有拼写和语法问题'), ...GOALS.map(([g, n]) => btn(n, () => rewrite(g))), btn('整体建议', review), btn('接下来写什么', nextIdeas)),
       state.cloud ? el('p', { className: 'note', textContent: `改写使用 ${state.engineName}：点击后会把${'选中的文字或全文'}发给它` }) : null, body,
-      el('div', { className: 'foot' }, btn('在此网站关闭', async () => { await ask({ type: 'off', off: true, context: context() }); panel.hidden = true; schedule(0); }, '', '可在扩展图标里重新打开'), btn('打开文雀', () => ask({ type: 'show', wake: true }))));
+      el('div', { className: 'foot' }, btn('在此网站关闭', async () => { const c = context(); await ask({ type: 'off', off: true, context: c }); schedule(0); job++; working = true; fill(body, el('div', { className: 'title', textContent: '已在此网站关闭' }), el('div', { className: 'acts' }, btn('重新打开', async () => { await ask({ type: 'off', off: false, context: c }); working = false; panel.hidden = true; schedule(0); }, 'main'))); }, '', '可在扩展图标里重新打开'), btn('打开文雀', () => ask({ type: 'show', wake: true }))));
     if (!working) listIssues(); showPanel();
   }
   function showPanel() { const box = field.getBoundingClientRect(), r = badge.hidden ? box : badge.getBoundingClientRect(); panel.hidden = false;
@@ -190,7 +192,8 @@
     if (innerWidth - box.right > 364) { panel.style.left = box.right + 8 + 'px'; panel.style.top = Math.max(4, Math.min(box.top, innerHeight - panel.offsetHeight - 4)) + 'px'; return; }
     placeAt(panel, { left: r.right - 350, right: r.right, top: r.top, bottom: r.bottom }, r.top > innerHeight / 2); }
   function listIssues() {
-    fill(body, el('div', { className: 'title', textContent: issues.length ? `${issues.length} 处建议` : '没有发现问题' }), ...issues.slice(0, 40).map(i => el('div', { className: 'item' }, el('b', { className: 'dot ' + i.kind }), el('div', { className: 'what' }, ...(i.original.trim() ? [el('s', { textContent: i.original.trim().slice(0, 50) }), ' → '] : []), el('strong', { textContent: i.fixes[0] ? i.fixes[0].text.trim() || '删除' : '请检查' }), el('small', { textContent: [i.fixes[0]?.gloss, i.why === '拼写错误' && i.fixes[0]?.gloss ? '' : i.why].filter(Boolean).join('　') })), i.fixes[0] ? btn('改', () => accept(i, i.fixes[0]), 'main', '改为 ' + i.fixes[0].text) : null)),
+    shown = null;
+    fill(body, el('div', { className: 'title', textContent: issues.length ? `${issues.length} 处建议` : '暂时没有发现问题' }), ...issues.slice(0, 40).map(i => el('div', { className: 'item' }, el('b', { className: 'dot ' + i.kind }), el('div', { className: 'what' }, ...(i.original.trim() ? [el('s', { textContent: i.original.trim().slice(0, 50) }), ' → '] : []), el('strong', { textContent: i.fixes[0] ? i.fixes[0].text.trim() || '删除' : '请检查' }), el('small', { textContent: [i.fixes[0]?.gloss, i.why === '拼写错误' && i.fixes[0]?.gloss ? '' : i.why].filter(Boolean).join('　') })), i.fixes[0] ? btn('改', () => accept(i, i.fixes[0]), 'main', '改为 ' + i.fixes[0].text) : null)),
       ...(result?.tips?.length ? [el('div', { className: 'title', textContent: '还可以注意' }), ...result.tips.map(t => el('p', { textContent: '· ' + t }))] : []),
       ...(result?.skipped?.length ? [el('p', { className: 'note', textContent: '已跳过：' + result.skipped.slice(0, 8).map(s => s.split('|').pop()).join('、') }), btn('重新提示这些', () => ask({ type: 'restore', context: context() }).then(() => schedule(0)))] : []));
   }
@@ -201,24 +204,28 @@
   }
   function part() { doc = T.read(field); const s = T.selected(field, doc); return s && english(doc.text.slice(...s)) > 2 ? s : [0, doc.text.length]; }
   function rewrite(goal) { const [a, b] = part(), text = doc.text.slice(a, b); if (english(text) < 3) return; run('正在改写…', { type: 'rewrite', text, goal, context: context() }, r => diff(a, text, r)); }
-  function review() { const [a, b] = part(), text = doc.text.slice(a, b); if (english(text) < 3) return; run('正在通读…', { type: 'review', text, context: context() }, r => diff(a, text, r.better, r.notes)); }
+  function review() { const [a, b] = part(), text = doc.text.slice(a, b); if (english(text) < 3) return; run('正在通读…', { type: 'review', text, rich: !T.isInput(field), context: context() }, r => diff(a, text, r.better, r.notes)); }
   function nextIdeas() {
     const c = T.caret(field, doc), at = c > 0 ? c : doc.text.length, text = doc.text.slice(0, at);
     run('正在想…', { type: 'next', text, context: context() }, r => fill(body, el('div', { className: 'title', textContent: '接下来可以写' }), ...r.ideas.map(i => el('div', { className: 'idea' }, el('div', { textContent: i.text }), el('small', { textContent: i.zh }), btn('插入', async () => { busy = true; await T.replace(field, at, at, (text && !/\s$/.test(text) ? ' ' : '') + i.text); changed(); busy = false; working = false; listIssues(); }, 'main'))), r.ideas.length ? null : el('p', { textContent: '没有想到合适的句子，多写几句再试。' }), back()));
   }
+  let shown = null;
   function diff(start, text, r, notes) {
+    shown = { start, text };
     const list = r?.changes ?? [], on = list.map(() => true), view = el('div', { className: 'diff' });
-    const show = () => { const out = []; let p = 0; list.forEach((c, k) => { out.push(text.slice(p, c.start)); const s = el('span', { className: on[k] ? 'on' : 'off', title: on[k] ? '点一下保留原文' : '点一下采用修改', on: { click: e => { if (e.isTrusted) { on[k] = !on[k]; show(); } } } }); if (c.old) s.append(el('del', { textContent: c.old })); if (c.text) s.append(el('ins', { textContent: c.text })); out.push(s); p = c.start + c.length; }); out.push(text.slice(p)); view.replaceChildren(...out); }; show();
-    fill(body, ...[notes ? el('div', { className: 'notes', textContent: notes }) : null, ...(list.length ? [el('div', { className: 'title', textContent: `${list.length} 处修改 · ${r.engine}` }), el('small', { textContent: '点某处可以保留原文' }), r.lost?.length ? el('p', { className: 'warn', textContent: '请核对：改写后找不到 ' + r.lost.slice(0, 6).join('、') }) : null,
+    let clean = false; const result = () => { let s = text; [...list].map((c, k) => [c, on[k]]).reverse().forEach(([c, y]) => { if (y) s = s.slice(0, c.start) + c.text + s.slice(c.start + c.length); }); return s; };
+    const swap = btn('只看改后的文字', () => { clean = !clean; swap.textContent = clean ? '显示修改之处' : '只看改后的文字'; show(); });
+    const show = () => { if (clean) { view.replaceChildren(result()); return; } const out = []; let p = 0; list.forEach((c, k) => { out.push(text.slice(p, c.start)); const s = el('span', { className: on[k] ? 'on' : 'off', title: on[k] ? '点一下保留原文' : '点一下采用修改', on: { click: e => { if (e.isTrusted) { on[k] = !on[k]; show(); } } } }); if (c.old) s.append(el('del', { textContent: c.old })); if (c.text) s.append(el('ins', { textContent: c.text })); out.push(s); p = c.start + c.length; }); out.push(text.slice(p)); view.replaceChildren(...out); }; show();
+    fill(body, ...[notes ? el('div', { className: 'notes', textContent: notes }) : null, ...(list.length ? [el('div', { className: 'title', textContent: `${list.length} 处修改 · ${r.engine}` }), el('small', { textContent: '点某处可以保留原文' }), r.lost?.length ? el('p', { className: 'warn', textContent: '请核对：' + r.lost.slice(0, 6).join('；') }) : null,
       el('div', { className: 'acts' }, btn('应用', async () => { doc = T.read(field); if (doc.text.substr(start, text.length) !== text) { body.prepend(el('p', { className: 'warn', textContent: '原文已经变了，请重新改写' })); return; } working = false; await apply(list.filter((_, k) => on[k]).map(c => ({ start: start + c.start, length: c.length, text: c.text }))); done(); }, 'main'),
-        btn('复制结果', () => { let s = text; [...list].map((c, k) => [c, on[k]]).reverse().forEach(([c, y]) => { if (y) s = s.slice(0, c.start) + c.text + s.slice(c.start + c.length); }); navigator.clipboard.writeText(s); }), back()), view] : [el('p', { textContent: notes ? '' : '这段文字不需要修改。' }), back()])].filter(Boolean));
+        btn('复制结果', () => navigator.clipboard.writeText(result())), swap, back()), view] : [el('p', { textContent: notes ? '' : '这段文字已经符合要求，没有需要改的地方。' }), back()])].filter(Boolean));
   }
   function done() { fill(body, el('div', { className: 'title', textContent: '已应用' }), el('p', { textContent: '不满意可以按 Ctrl+Z，或点这里。' }), el('div', { className: 'acts' }, btn('撤销', async () => { if (batch) { busy = true; const b = batch; batch = null; await T.undo(field, b); busy = false; } else { field.focus(); document.execCommand('undo'); } changed(); listIssues(); }), back())); }
 
   // ---- selected text: a short bar with the most used actions
   function offerBar() {
     if (!field || off || !state || !panel.hidden) return; doc = T.read(field); const s = T.selected(field, doc); if (!s || s[1] - s[0] < 6 || english(doc.text.slice(...s)) < 5 || !/\s/.test(doc.text.slice(...s).trim())) { bar.hidden = true; return; }
-    if (T.isInput(field)) layMirror(); const r = rectOf(...s)?.getClientRects()[0]; if (!r) return; closeCard(); fill(bar, btn('修正', () => rewrite('fix'), 'main', '改正选中文字的语法、拼写和用词'), ...GOALS.slice(0, 4).map(([g, n]) => btn(n, () => rewrite(g)))); placeAt(bar, r, true);
+    if (T.isInput(field)) layMirror(); const r = rectOf(...s)?.getClientRects()[0]; if (!r) return; closeCard(); fill(bar, btn('修正', () => rewrite('fix'), 'main', '改正选中文字的语法、拼写和用词'), ...barGoals().map(([g, n]) => btn(n, () => rewrite(g)))); placeAt(bar, r, true);
   }
 
   // ---- grey completion text

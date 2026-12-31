@@ -10,7 +10,7 @@ public enum WritingMode { General, Chat, Email, Business, Job, Essay, Academic, 
 public sealed record Fix(string Text, string Gloss = "");
 
 /// <summary>One underlined place. Start and Length count UTF-16 units of the text that was sent, like JavaScript and Word.</summary>
-public sealed record Issue(int Start, int Length, IssueKind Kind, string Rule, string Original, IReadOnlyList<Fix> Fixes, string Why, string Source)
+public sealed record Issue(int Start, int Length, IssueKind Kind, string Rule, string Original, IReadOnlyList<Fix> Fixes, string Why, string Source, bool Unsure = false)
 {
     [JsonIgnore] public int End => Start + Length;
     public bool Overlaps(Issue o) => Start < o.End && o.Start < End || Start == o.Start || (Length == 0 || o.Length == 0) && Start <= o.End && o.Start <= End;

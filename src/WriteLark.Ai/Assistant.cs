@@ -11,63 +11,147 @@ public sealed record ReviewResult(string Notes, RewriteResult? Better);
 public sealed record NextIdea(string Text, string Zh);
 
 /// <summary>Rewriting, reviewing and continuing. Cloud only with a UserAction and only if the user switched it on.</summary>
-public sealed class Assistant(LocalModel local, Cloud cloud, Func<CloudConfig?> config)
+public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudConfig?> config)
 {
     public string EngineName => config() is { } c ? c.Model : "本地模型";
     public bool UsesCloud => config() is not null;
 
-    private async IAsyncEnumerable<string> RunAsync(UserAction action, string system, string user, int maxTokens, [EnumeratorCancellation] CancellationToken ct)
+    private async IAsyncEnumerable<string> RunAsync(UserAction action, string system, string user, int maxTokens, [EnumeratorCancellation] CancellationToken ct, IReadOnlyList<(string User, string Answer)>? shots = null)
     {
-        if (config() is { } c) { await foreach (var p in cloud.GenerateAsync(c, action, system, user, maxTokens, ct).ConfigureAwait(false)) yield return p; yield break; }
+        if (config() is { } c) { if (shots is not null) system += "\n\nExamples:\n" + string.Join("\n\n", shots.Select(x => $"Text: {x.User}\nEdited: {x.Answer}")); await foreach (var p in cloud.GenerateAsync(c, action, system, user, maxTokens, ct).ConfigureAwait(false)) yield return p; yield break; }
         if (!await local.EnsureAsync(ct).ConfigureAwait(false)) throw new CloudException(local.Installed ? "本地模型没有启动成功，可在设置里改用 API" : "还没有安装本地模型。请在设置里下载，或填写 API");
-        await foreach (var p in local.ChatAsync(system, null, user, maxTokens, 0.3, ct).ConfigureAwait(false)) yield return p;
+        await foreach (var p in local.ChatAsync(system, shots, user, maxTokens, 0.3, ct).ConfigureAwait(false)) yield return p;
     }
 
-    /// <summary>Long texts go paragraph group by paragraph group, so that nothing is cut off.</summary>
-    public async Task<RewriteResult> RewriteAsync(UserAction action, string text, string goal, Tone tone, IProgress<double>? progress, CancellationToken ct)
+    /// <summary>(text, document) Corrects mistakes with the checker before a rewrite: the model improves style well, but copies some errors.</summary>
+    public Func<string, string, CancellationToken, Task<string>>? Corrector { get; init; }
+
+    /// <summary>
+    /// Line by line, so that paragraphs, lists and headings stay what they are. Each answer is compared with the original; one that lost
+    /// a sentence, a number or a "not" is asked for again, and if that does not help the corrected original stays.
+    /// </summary>
+    public async Task<RewriteResult> RewriteAsync(UserAction action, string text, string goal, Tone tone, IProgress<double>? progress, CancellationToken ct, string doc = "")
     {
-        var limit = UsesCloud ? 12000 : 2500; var chunks = Chunks(text, limit); var result = new StringBuilder(); var done = 0;
-        foreach (var (body, gap) in chunks)
+        var lines = Line().Matches(text).Select(m => (m.Index, Text: m.Value.Trim())).Select(l => (Start: text.IndexOf(l.Text, l.Index, StringComparison.Ordinal), l.Text)).ToList(); var math = TextTools.Protected(text);
+        var results = new string[lines.Count]; var warnings = new List<string>[lines.Count]; var done = 0; using var three = new SemaphoreSlim(3);
+        await Task.WhenAll(lines.Select(async (l, k) =>
         {
-            if (!TextTools.HasEnglish(body) || TextTools.IsMostlyCjk(body)) result.Append(body);
-            else
+            results[k] = l.Text; warnings[k] = []; if (!TextTools.HasEnglish(l.Text) || TextTools.IsMostlyCjk(l.Text) || math.Any(m => m.Start <= l.Start && m.End >= l.Start + l.Text.Length)) return;
+            await three.WaitAsync(ct).ConfigureAwait(false);
+            try { (results[k], warnings[k]) = await OneAsync(l.Text).ConfigureAwait(false); } finally { three.Release(); }
+            progress?.Report((double)Interlocked.Increment(ref done) / lines.Count);
+        })).ConfigureAwait(false);
+        var changes = new List<Edit>(); for (var k = 0; k < lines.Count; k++) changes.AddRange(Edits.Diff(lines[k].Text, results[k]).Select(e => e with { Start = e.Start + lines[k].Start }));
+        return new RewriteResult(Edits.Apply(text, changes), changes, warnings.SelectMany(w => w).Distinct().ToList(), EngineName);
+
+        async Task<(string, List<string>)> OneAsync(string body)
+        {
+            var good = Corrector is null ? body : await Corrector(body, doc, ct).ConfigureAwait(false); if (TextTools.Lost(body, good).Count > 0) good = body;
+            if (goal == "fix" && Corrector is not null && !UsesCloud || good.Count(char.IsWhiteSpace) < 2) return (good, []);
+            var (system, shots) = Prompts.Rewrite(goal, tone); string? best = null; List<string> doubts = []; var worst = 0;
+            for (var turn = 0; turn < 3; turn++)
             {
-                var answer = await OnceAsync(body).ConfigureAwait(false);
-                // Lost a number or a citation: once more, naming what must stay.
-                var lost = TextTools.Lost(body, answer);
-                if (lost.Count > 0) { var again = await OnceAsync(body, lost).ConfigureAwait(false); if (TextTools.Lost(body, again).Count < lost.Count) answer = again; }
-                result.Append(answer);
+                var sb = new StringBuilder(); var more = turn == 0 ? "" : " Your last answer was not acceptable: " + string.Join("; ", doubts.Take(6)) + ". Avoid this.";
+                await foreach (var p in RunAsync(action, system + more, good, good.Length / 2 + 200, ct, shots).ConfigureAwait(false)) sb.Append(p);
+                var answer = TextTools.NotSignificant(good, Regex.Replace(Clean(sb.ToString(), good), @"\s*\n\s*", " ")); var (found, bad) = Doubts(good, answer, goal);
+                if (best is null || bad * 10 + found.Count < worst) { best = answer; worst = bad * 10 + found.Count; doubts = found; }
+                if (worst == 0) break;
             }
-            result.Append(gap); progress?.Report((double)++done / chunks.Count);
-        }
-        var final = result.ToString();
-        return new RewriteResult(final, Edits.Diff(text, final), TextTools.Lost(text, final), EngineName);
-
-        async Task<string> OnceAsync(string body, List<string>? keep = null)
-        {
-            var sb = new StringBuilder(); var system = Prompts.Rewrite(goal, tone) + (keep is null ? "" : " These must appear unchanged: " + string.Join(" ; ", keep.Take(20)));
-            await foreach (var p in RunAsync(action, system, $"<text>\n{body}\n</text>", body.Length / 2 + 300, ct).ConfigureAwait(false)) sb.Append(p);
-            return Clean(sb.ToString(), body);
+            if (worst >= 10) return (good, []);
+            if (goal is "formal" or "academic") best = StyleRules.Expand(best!);
+            return (best!, doubts.Select(d => d.StartsWith("too strong: ", StringComparison.Ordinal) ? "语气变强了（" + d[12..] + "）" : "原文的不确定语气（may、might 等）不见了").ToList());
         }
     }
+    [GeneratedRegex(@"[^\n\r\v\u2029]*\S[^\n\r\v\u2029]*")] private static partial Regex Line();
+    [GeneratedRegex(@"\b(?:not|no|never|without|cannot|unable|neither|nor|hardly|nothing|nobody|none|unfortunately|afraid|refuse\w*|fail\w*|lack\w*|impossible|un(?:able|certain|clear|likely|fair))\b|n['’]t\b", RegexOptions.IgnoreCase)] private static partial Regex Negative();
 
-    public async Task<ReviewResult> ReviewAsync(UserAction action, string text, Tone tone, CancellationToken ct)
+    /// <summary>"Does not work well" may become "performs poorly".</summary>
+    [GeneratedRegex(@"\b(?:poor(?:ly)?|bad(?:ly)?|weak(?:ly|er)?|worse|little|few|rare(?:ly)?|seldom|limited|insufficient(?:ly)?|inadequate(?:ly)?|uncertain\w*|struggl\w+|suffer\w*|difficult\w*|absen\w+|exclud\w+|avoid\w*|declin\w+)\b", RegexOptions.IgnoreCase)] private static partial Regex Weak();
+
+    /// <summary>What is wrong with a rewrite, for the model and the user, and how many of these change facts.</summary>
+    internal static (List<string> Found, int Bad) Doubts(string before, string after, string goal)
     {
-        var sb = new StringBuilder();
-        await foreach (var p in RunAsync(action, Prompts.Review(tone), $"<text>\n{text}\n</text>", text.Length / 2 + 900, ct).ConfigureAwait(false)) sb.Append(p);
-        var parts = Regex.Split(sb.ToString().Trim(), @"\n\s*-{3,}\s*\n", RegexOptions.None, TimeSpan.FromSeconds(1));
-        if (parts.Length < 2) return new ReviewResult(parts[0], null);
-        var better = Clean(string.Join("\n", parts[1..]), text);
-        return new ReviewResult(parts[0].Trim(), new RewriteResult(better, Edits.Diff(text, better), TextTools.Lost(text, better), EngineName));
+        var found = new List<string>(); var bad = 0;
+        foreach (var l in TextTools.Lost(before, after)) { found.Add("it must contain " + l); bad++; }
+        foreach (var d in TextTools.Dropped(before, after)) { found.Add("this sentence was dropped: " + d); bad++; }
+        if (Negative().Count(before) > 0 && Negative().Count(after) == 0 && !Weak().IsMatch(after)) { found.Add("a negative statement became positive"); bad++; }
+        if (after.Length > before.Length * 2 + 60 || after.Trim().Length == 0) { found.Add("the length changed too much"); bad++; }
+        foreach (var l in TextTools.LimitsTurned(before, after)) { found.Add(l); bad++; }
+        var (stronger, hedge) = TextTools.Shifted(before, after); foreach (var w in stronger) found.Add("too strong: " + w); if (hedge) found.Add("the uncertainty (may, might, probably) is gone");
+        return (found, bad);
     }
+
+    /// <param name="mayMove">False for formatted text, where moved paragraphs would lose their formatting: then the order is only advised.</param>
+    public async Task<ReviewResult> ReviewAsync(UserAction action, string text, Tone tone, CancellationToken ct, bool mayMove = true, string doc = "")
+    {
+        var parts = Line().Matches(text).Select(m => m.Value.Trim()).Where(p => p.Count(char.IsWhiteSpace) >= 5 && TextTools.HasEnglish(p) && !TextTools.IsMostlyCjk(p)).ToList(); var notes = new List<string>(); int[]? order = null;
+        async Task<string> AskAsync(string system, string user, int max) { var sb = new StringBuilder(); await foreach (var p in RunAsync(action, system, user, max, ct).ConfigureAwait(false)) sb.Append(p); return sb.ToString(); }
+        var gaps = AskAsync(Prompts.Gaps(tone), $"<text>\n{Tail(text, 9000)}\n</text>", 160);
+        if (parts.Count is >= 3 and <= 30)
+        {
+            var outline = await AskAsync(Prompts.Outline, string.Join("\n\n", parts.Select((p, k) => $"[{k + 1}] {p}")), 60 * parts.Count + 60).ConfigureAwait(false);
+            var roles = outline.Split('\n').Select(l => Regex.Match(l, @"^\W*(\d+)\W*[|｜]\s*([^|｜]+?)\s*[|｜]\s*(.+)$")).Where(m => m.Success && int.Parse(m.Groups[1].Value) is var n && n >= 1 && n <= parts.Count).DistinctBy(m => m.Groups[1].Value).ToDictionary(m => int.Parse(m.Groups[1].Value) - 1, m => (Role: m.Groups[2].Value, Gist: m.Groups[3].Value.Trim()));
+            if (roles.Count == parts.Count)
+            {
+                notes.Add("各段大意\n" + string.Join("\n", roles.OrderBy(r => r.Key).Select(r => $"{r.Key + 1}. {r.Value.Gist}（{r.Value.Role}）")));
+                if (tone.Mode is WritingMode.Essay or WritingMode.Academic or WritingMode.General) order = Order(parts, roles.ToDictionary(r => r.Key, r => r.Value.Role));
+                notes.Add(order is null ? "顺序：没有明显需要调整的地方。" : "顺序：建议改为第 " + string.Join("、", order.Select(k => k + 1)) + " 段（开头放最前，结论放最后）。");
+            }
+        }
+        if (Repeats(text) is { } twice) notes.Add($"重复：这两句说的内容很接近，可以合并或删去一句：\n“{twice.A}”\n“{twice.B}”");
+        var questions = (await gaps.ConfigureAwait(false)).Split('\n').Select(l => Regex.Replace(l.Trim(), @"^(?:\d+[.、)]|[-*•]|缺少[：:])\s*", "")).Where(l => l.Count(TextTools.IsCjk) >= 4).Take(2).ToList();
+        if (questions.Count > 0) notes.Add("读者可能还想知道\n" + string.Join("\n", questions.Select(q => "· " + q)));
+        var better = await RewriteAsync(action, text, "improve", tone, null, ct, doc).ConfigureAwait(false);
+        if (order is not null && mayMove)
+        {
+            var spans = new List<(int Start, int Length)>(); var from = 0; foreach (var p in parts) { var at = text.IndexOf(p, from, StringComparison.Ordinal); spans.Add((at, p.Length)); from = at + p.Length; }
+            var now = spans.Select(s => Edits.Apply(text.Substring(s.Start, s.Length), better.Changes.Where(c => c.Start >= s.Start && c.Start + c.Length <= s.Start + s.Length).Select(c => c with { Start = c.Start - s.Start }))).ToList();
+            var changes = spans.Select((s, k) => (s, Text: now[order[k]], Old: text.Substring(s.Start, s.Length))).Where(x => x.Text != x.Old).Select(x => new Edit(x.s.Start, x.s.Length, x.Old, x.Text)).ToList();
+            better = better with { Changes = changes, Text = Edits.Apply(text, changes) };
+        }
+        return new ReviewResult(string.Join("\n\n", notes), better);
+    }
+
+    /// <summary>The opening first and the conclusion last, if they are clearly somewhere else; otherwise null.</summary>
+    internal static int[]? Order(IReadOnlyList<string> parts, IReadOnlyDictionary<int, string> roles)
+    {
+        var last = Enumerable.Range(0, parts.Count).Where(k => roles[k].Contains("结论") && Regex.IsMatch(parts[k], @"\b(?:in conclusion|to conclude|to sum up|in summary|overall|in short|finally|therefore)\b", RegexOptions.IgnoreCase)).ToList();
+        if (last.Count != 1 || last[0] == parts.Count - 1) return null;
+        return [.. Enumerable.Range(0, parts.Count).Where(k => k != last[0]), last[0]];
+    }
+
+    private static (string A, string B)? Repeats(string text)
+    {
+        var s = TextTools.Sentences(text).Select(x => text.Substring(x.Start, x.Length)).Where(x => x.Count(char.IsWhiteSpace) >= 5).Take(120).ToList();
+        for (var i = 0; i < s.Count; i++) for (var j = i + 1; j < s.Count; j++) if (TextTools.Alike(s[i], s[j])) return (s[i], s[j]);
+        return null;
+    }
+
+    /// <summary>Does a message want something from the reader?</summary>
+    [GeneratedRegex(@"\?|\b(?:please|could you|can you|would you|we (?:would )?need|we require|we would like|I'd like|I would like|let (?:me|us) know|waiting for your)\b", RegexOptions.IgnoreCase)] private static partial Regex Asks();
 
     /// <param name="around">The message being answered. Sent to a cloud service only if the user agreed to it.</param>
     public async Task<IReadOnlyList<NextIdea>> NextAsync(UserAction action, string text, string around, Tone tone, CancellationToken ct)
     {
         var sb = new StringBuilder(); var user = (around.Length > 0 ? $"<message_being_answered>\n{Tail(around, 2000)}\n</message_being_answered>\n" : "") + $"<text>\n{Tail(text, 4000)}\n</text>";
-        await foreach (var p in RunAsync(action, Prompts.Next(tone), user, 400, ct).ConfigureAwait(false)) sb.Append(p);
-        return sb.ToString().Split('\n').Select(l => Regex.Replace(l.Trim(), @"^(?:\d+[.)]|[-*•])\s*", "")).Where(l => l.Contains("||")).Select(l => l.Split("||", 2)).Select(x => new NextIdea(x[0].Trim().Trim('"'), x[1].Trim())).Where(x => x.Text.Length > 0 && !AlreadySaid(x.Text)).DistinctBy(x => x.Text).Take(3).ToList();
+        if (Asks().IsMatch(around) && Regex.Count(text, @"\w+") < 14)       // later on, the text itself holds the decision
+        {
+            var kinds = new[] { ("yes", "若同意："), ("no", "若不同意："), ("ask", "若先商量：") };
+            var answers = await Task.WhenAll(kinds.Select(async k => { var one = new StringBuilder(); await foreach (var p in RunAsync(action, Prompts.Answer(k.Item1, tone), user, 140, ct, Prompts.AnswerShots(k.Item1)).ConfigureAwait(false)) one.Append(p); return Read(one.ToString()).Take(1).Select(i => new NextIdea(i.Text, k.Item2 + i.Zh)); })).ConfigureAwait(false);
+            var all = answers.SelectMany(x => x).Where(x => !AlreadySaid(x.Text) && !(x.Zh.StartsWith("若同意", StringComparison.Ordinal) && Negative().IsMatch(x.Text))).DistinctBy(x => x.Text).ToList(); if (all.Count > 0) return all;
+        }
+        await foreach (var p in RunAsync(action, Prompts.Next(tone), user, 400, ct, Prompts.NextShots).ConfigureAwait(false)) sb.Append(p);
+        return Read(sb.ToString()).Where(x => !AlreadySaid(x.Text) && !TextTools.LimitsTurned(text + around, x.Text).Any()).Select(Marked).DistinctBy(x => x.Text).Take(3).ToList();
 
+        static IEnumerable<NextIdea> Read(string s) => s.Split('\n').Select(l => Regex.Replace(l.Trim(), @"^(?:\d+[.)]|[-*•])\s*", "")).Where(l => l.Contains("||")).Select(l => l.Split("||", 2)).Select(x => new NextIdea(x[0].Trim().Trim('"'), x[1].Trim())).Where(x => x.Text.Length > 0 && !Regex.IsMatch(x.Text, @"\[[^\]]*\b(?:I|we|not know|unknown|specific)\b[^\]]*\]"));
+
+        // An idea that says yes, or names a figure, for the writer is marked as such, and the figure stays open.
+        NextIdea Marked(NextIdea x)
+        {
+            var t = Regex.Replace(x.Text, @"(?:(?:USD|EUR|GBP|RMB|CNY)\s?|[$€£¥])?\b\d[\d,.]*\d\b%?|\b\d\b%?", m => m.Value.Any(char.IsDigit) && (text.Contains(m.Value.Trim()) || Regex.IsMatch(x.Text[..m.Index], @"\[[^\]]*$")) ? m.Value : "[…]");
+            var yes = Regex.IsMatch(t, @"\b(?:we|I)(?:'ll| will| can| are happy to| are able to| would be happy to)?\s+(?:agree|accept|confirm|adjust|extend|approve|proceed|offer|reduce|lower|provide|send|set|sign|refund)\b|\bas agreed\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(t, @"\b(?:not|cannot|can't|unable|unfortunately)\b", RegexOptions.IgnoreCase);
+            return new(t, yes && !x.Zh.StartsWith("若", StringComparison.Ordinal) ? "（这是一个承诺）" + x.Zh : x.Zh);
+        }
         bool AlreadySaid(string idea)
         {
             var words = Words(idea); if (words.Count == 0) return true;
@@ -77,26 +161,31 @@ public sealed class Assistant(LocalModel local, Cloud cloud, Func<CloudConfig?> 
     }
 
     /// <summary>Grey text after the cursor. Runs while typing, therefore on this computer only.</summary>
-    public async Task<string> CompleteAsync(string before, Tone tone, CancellationToken ct)
+    public async Task<string> CompleteAsync(string before, string around, Tone tone, CancellationToken ct)
     {
         before = Tail(before, 1500);
         if (!local.Ready || local.TooSlowForTyping || before.TrimEnd().Length < 12 || TextTools.IsMostlyCjk(Tail(before, 60)) || TextTools.IsCjk(before[^1])) return "";
         var line = before[(before.LastIndexOf('\n') + 1)..];
         if (Regex.IsMatch(line, @"^\s*(?:dear|hi|hello|hey)\b[^,]*$", RegexOptions.IgnoreCase) || Regex.Count(line, @"\w+") < 2) return "";
+        if (Regex.IsMatch(before, @"\n\s*(?:(?:best|kind|warm|many)?\s*(?:regards|wishes|thanks)|best|cheers|thanks|thank you|yours(?: \w+)?|sincerely(?: yours)?|love|respectfully)\s*[,.]?\s*(?:\n[^\n]*){0,5}$", RegexOptions.IgnoreCase)) return "";      // name and company under a mail
+        if (Regex.IsMatch(before.TrimEnd(), @"[.!?]$") && Regex.Count(before, @"\w+") < 14) return "";                    // too little to guess a whole new sentence
+        if (Regex.IsMatch(line, @"\b(?:results?|findings|data|experiments?|simulations?|analys[ie]s|(?:table|figure|fig\.) \d+)\b[^.]{0,30}\b(?:show|indicate|suggest|demonstrate|reveal|confirm)(?:s|ed)?(?: that)?\s*$", RegexOptions.IgnoreCase)) return "";      // what was found is for the writer to say
         var trimmed = before.TrimEnd(' ');           // a trailing space makes the model produce odd tokens
         var inWord = trimmed.Length == before.Length && char.IsLetterOrDigit(before[^1]);
-        var text = await local.ContinueAsync(trimmed, Prompts.Describe(tone), 18, ct).ConfigureAwait(false);
+        var text = await local.ContinueAsync(trimmed, Prompts.Describe(tone), Tail(around, 900), 18, ct).ConfigureAwait(false);
         text = Regex.Replace(Regex.Replace(text, @"[\u3400-\u9fff].*$", ""), @"^\s+", " ");
         // Stop at the end of the sentence, or at the last whole word.
         var end = Regex.Match(text, @"[.!?](?=\s|$)");
         if (end.Success) text = text[..(end.Index + 1)];
         else if (text.LastIndexOf(' ') is > 0 and var cut) text = text[..cut]; else return "";
+        if (!end.Success) text = Regex.Replace(text, @"(?:[ ,]+(?:a|an|the|to|of|if|when|and|or|but|that|this|by|for|with|in|on|at|as|than|who|which|would|is|are|not|some|so|my|your|our|their|his|her|its|such|most|more|least|have|has|be))+[ ,]*$", "", RegexOptions.IgnoreCase);
+        if (!end.Success && Regex.Count(text, @"\w+") < 2) return "";
         if (inWord && text.Length > 0 && char.IsLetterOrDigit(text[0]) && text.IndexOf(' ') is var w && w > 12) return "";
         if (!inWord && trimmed.Length < before.Length) text = text.TrimStart();
         else if (!inWord && text.Length > 0 && char.IsLetterOrDigit(text[0]) && trimmed.Length == before.Length) text = " " + text;
         if (!before.Contains('’')) text = text.Replace('’', '\'');
         // Never suggest facts that nobody wrote.
-        if (Regex.IsMatch(text, @"\d{2,}|https?:|@|\[\d|\\cite|et al\.|\[[A-Z]") || text.Trim().Length < 3) return "";
+        if (Regex.IsMatch(text, @"\d{2,}|https?:|@|\[\d|\\cite|et al\.|\[[A-Z]|\b(?:Section|Table|Figure) \d") || Regex.IsMatch(text, @"\b(?:tomorrow|tonight|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|January|February|March|April|June|July|August|September|October|November|December)\b") || text.Trim().Length < 3) return "";
         var last = Regex.Match(trimmed, @"\w+(?:\s+\w+){2}$").Value;
         return last.Length > 0 && text.Contains(last, StringComparison.OrdinalIgnoreCase) ? "" : text;
     }

@@ -53,6 +53,13 @@ WL.text = (() => {
     if (!field.contains(r.startContainer)) return null; const a = offset(doc, r.startContainer, r.startOffset); let b = field.contains(r.endContainer) ? offset(doc, r.endContainer, r.endOffset) : doc.text.length; while (b > a && doc.text[b - 1] === '\n') b--; return a < 0 || b < 0 ? null : [Math.min(a, b), Math.max(a, b)];
   }
 
+  function setCaret(field, at) {
+    if (isInput(field)) { field.setSelectionRange(at, at); return; }
+    const doc = read(field), p = place(doc.parts, Math.min(at, doc.text.length), true); if (!p) return; (field.getRootNode().getSelection?.() ?? getSelection()).collapse(...p);
+  }
+  /** Where a caret at c is after the edits [{start, length, text}]. */
+  const moved = (c, edits) => { let d = 0; for (const e of [...edits].sort((a, b) => a.start - b.start)) { if (c >= e.start + e.length) d += e.text.length - e.length; else if (c > e.start) return e.start + d + e.text.length; } return c + d; };
+
   // Editors that keep their own model learn of a new selection a moment later.
   const slow = f => f.closest?.('[data-lexical-editor], [data-slate-editor], .public-DraftEditor-content, .ProseMirror, .cm-editor, .ql-editor, .ck-editor__editable');
   const pause = ms => new Promise(d => setTimeout(d, ms));
@@ -90,6 +97,6 @@ WL.text = (() => {
     for (let k = 0; k < batch.steps * 3 && read(field).text !== batch.before; k++) { const was = read(field).text; document.execCommand('undo'); if (slow(field)) await pause(10); if (read(field).text === was) break; }
     return read(field).text === batch.before;
   }
-  return { read, range, caret, selected, replace, replaceAll, undo, isInput };
+  return { read, range, caret, setCaret, moved, selected, replace, replaceAll, undo, isInput };
 })();
 globalThis.WL = WL;

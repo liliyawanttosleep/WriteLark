@@ -36,6 +36,9 @@ public sealed class SkipTracker(TimeProvider? clock = null)
         lock (d) { foreach (var k in key is null ? d.Skipped.ToList() : [key]) { d.Skipped.Remove(k); d.Wanted.Add(k); } }
     }
 
+    /// <summary>Is this left as it is in the document? Asking changes nothing.</summary>
+    public bool IsSkipped(string doc, Issue i) { if (!_docs.TryGetValue(doc, out var d)) return false; lock (d) return d.Skipped.Contains(Key(i)); }
+
     /// <param name="scope">The part of the document that was checked (a paragraph); "" = all of it.</param>
     public (List<Issue> Show, List<string> Skipped) Filter(string doc, string scope, IReadOnlyList<Issue> issues)
     {

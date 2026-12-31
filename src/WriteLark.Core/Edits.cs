@@ -101,8 +101,20 @@ public static partial class Edits
         if (a.SequenceEqual(b)) return (IssueKind.Grammar, "capital", "大小写：句首、专有名词和 I 要大写");
         if (a.Count == b.Count + 1 && a.Zip(a.Skip(1)).Any(p => p.First == p.Second)) return (IssueKind.Grammar, "repeat", "单词重复了");
         var gone = a.Except(b).ToList(); var came = b.Except(a).ToList();
+        if (gone.Count == 1 && came.Count == 1 && (came[0] == gone[0] + "'s" || came[0] == gone[0] + "s'" || came[0] == gone[0] + "'")) return (IssueKind.Grammar, "possessive", "所有格：表示“……的”，要加 's");
+        if (came.Contains("to") && b.IndexOf("to") is var to)
+        {
+            var next = to + 1 < b.Count ? b[to + 1] : ""; var before = to > 0 ? b[to - 1] : "";
+            if (next.Length > 0 && book.Find(next) is { } v && v.Is('v') && book.BaseOf(next) == next && !v.Is('i')) return (IssueKind.Grammar, "verb-form", "这里用不定式：to + 动词原形");
+            if (before.Length > 0) return (IssueKind.Grammar, "preposition", $"固定搭配：{before} 后面要加 to");
+        }
+        if (gone.Count == 1 && came.Count == 1 && gone[0] is "have" or "has" && came[0] is "am" or "is" or "are") return (IssueKind.Grammar, "word-choice", "说年龄、身份、状态用 be 动词，不用 have");
+        if (gone.Contains("would") && came.Contains("had")) return (IssueKind.Grammar, "conditional", "if 从句里不用 would：说没有发生的事用 had + 过去分词");
+        if (gone.Count == 1 && came.Count == 1 && came[0] == "which" && gone[0] is "this" or "it" or "that") return (IssueKind.Grammar, "run-on", "两个句子不能只用逗号连接，这里用 which 引出后半句");
+        if (gone.Count == 1 && came.Count == 1 && gone[0].EndsWith("ed") && came[0].Length > 1 && gone[0][0] == came[0][0] && book.BaseOf(came[0]) is var irregular && irregular != came[0] && (gone[0] == irregular + "ed" || gone[0] == irregular + "d")) return (IssueKind.Grammar, "tense", $"不规则动词：{irregular} 的过去式 / 过去分词是 {came[0]}");
+        if (gone.Count == 1 && gone[0] == "peoples" && came.Count <= 1) return (IssueKind.Grammar, "number", "people 本身就是复数，不加 -s");
         if (gone.Count + came.Count > 0 && gone.Concat(came).All(Articles.Contains))
-            return (IssueKind.Grammar, "article", came.Count == 0 ? "这里不需要冠词" : gone.Count > 0 ? "冠词用错：元音音素前用 an，特指用 the" : came[0] == "the" ? "特指的事物前加 the" : "可数名词单数前要加冠词 a / an");
+            return (IssueKind.Grammar, "article", came.Count == 0 ? "这里不需要冠词" : gone.Count > 0 ? came[0] == "the" ? "这里是特指或固定说法，用 the" : gone[0] == "the" ? "这里不是特指，用 " + came[0] : "看读音选 a / an：元音开头的读音前用 an（an hour），否则用 a（a useful book）" : came[0] == "the" ? "特指的事物前加 the" : "可数名词单数前要加冠词 a / an");
         if (gone.Count <= 1 && came.Count <= 1 && gone.Concat(came).Any() && gone.Concat(came).All(Prepositions.Contains))
             return (IssueKind.Grammar, "preposition", came.Count == 0 ? $"这里不需要介词 {gone[0]}" : gone.Count == 0 ? $"这里要加介词 {came[0]}" : $"固定搭配：这里用 {came[0]}，不用 {gone[0]}");
         if (gone.Count == 1 && came.Count == 1)
@@ -117,12 +129,12 @@ public static partial class Edits
                 var root = book.Find(lo == n ? n : ln); char kind = ' ';
                 if (root is not null) foreach (var (k, f) in root.Forms) if (f == n && k is '3' or 's' or 'p' or 'd' or 'i' or 'r' or 't') { if (f == n) { kind = k; if (k != 's' || root.Is('n') && !root.Is('v')) break; } }
                 if (n == root?.Word.ToLowerInvariant())
-                    return root.Forms.GetValueOrDefault('s') == o && root.Is('n') && !root.Is('v') ? (IssueKind.Grammar, "number", "这里用名词单数") : (IssueKind.Grammar, "verb-form", "这里用原形");
+                    return root.Forms.GetValueOrDefault('s') == o && root.Is('n') && !root.Is('v') ? (IssueKind.Grammar, "number", "这里用名词单数") : (IssueKind.Grammar, "verb-form", "动词用原形：主语是复数，或者前面有助动词、to");
                 if (kind is '3' or 's' && en is not null && en.Is('n') != en.Is('v')) kind = en.Is('n') ? 's' : '3';
                 return kind switch
                 {
-                    '3' => (IssueKind.Grammar, "agreement", root!.Is('n') ? "要和主语 / 数量一致，加 -s" : "主语是第三人称单数，动词要加 -s / -es"),
-                    's' => (IssueKind.Grammar, "number", "这里用名词复数"),
+                    '3' => (IssueKind.Grammar, "agreement", root!.Is('n') ? "加 -s：动词表示主语是 he / she / it 这类单数，名词表示复数" : "主语是第三人称单数，动词要加 -s / -es"),
+                    's' => (IssueKind.Grammar, "number", root!.Is('v') ? "加 -s：动词表示主语是 he / she / it 这类单数，名词表示复数" : "这里用名词复数"),
                     'p' => (IssueKind.Grammar, "tense", "时态：这里用过去式"),
                     'd' => (IssueKind.Grammar, "tense", "这里用过去分词"),
                     'i' => (IssueKind.Grammar, "verb-form", "这里用动词的 -ing 形式"),
@@ -141,17 +153,19 @@ public static partial class Edits
         if (gone.Count == 0) return (IssueKind.Grammar, "missing", $"缺少 {string.Join(' ', came)}");
         if (came.Contains("to") && gone.Count <= 1) return (IssueKind.Grammar, "verb-form", "这里用不定式 to + 动词原形");
         if (a.Order().SequenceEqual(b.Order())) return (IssueKind.Grammar, "order", "语序需要调整");
-        return (IssueKind.Grammar, "phrase", "这样表达更合乎语法");
+        return (IssueKind.Grammar, "phrase", "按英语习惯要这样说");
     }
 
     public static int Distance(string a, string b)
     {
-        var d = new int[b.Length + 1]; for (var j = 0; j <= b.Length; j++) d[j] = j;
+        // Two neighbouring letters in the wrong order (recieve) count as one slip.
+        var d = new int[a.Length + 1, b.Length + 1]; for (var i = 0; i <= a.Length; i++) d[i, 0] = i; for (var j = 0; j <= b.Length; j++) d[0, j] = j;
         for (var i = 1; i <= a.Length; i++)
-        {
-            var prev = d[0]; d[0] = i;
-            for (var j = 1; j <= b.Length; j++) { var t = d[j]; d[j] = Math.Min(Math.Min(d[j] + 1, d[j - 1] + 1), prev + (a[i - 1] == b[j - 1] ? 0 : 1)); prev = t; }
-        }
-        return d[b.Length];
+            for (var j = 1; j <= b.Length; j++)
+            {
+                d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i, j] = Math.Min(d[i, j], d[i - 2, j - 2] + 1);
+            }
+        return d[a.Length, b.Length];
     }
 }

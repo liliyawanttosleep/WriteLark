@@ -1,0 +1,58 @@
+using WriteLark.Ai;
+using WriteLark.Contracts;
+using WriteLark.Core;
+using Xunit;
+
+namespace WriteLark.Tests;
+
+/// <summary>What the first round of role tests found.</summary>
+public class RoundOneTests
+{
+    private static Tone Scene(string text, FieldContext? c = null) => SceneDetector.Detect(text, c ?? new());
+
+    [Theory]
+    [InlineData("As shown,\n\\begin{equation}\n\\sum_{i=1}^{n} x_i .\n\\end{equation}\nwe stop.", "\\sum_{i=1}^{n} x_i .")]
+    [InlineData("\\begin{align*}\ny_i &= x_i, \\quad i = 1, \\dots, n .\n\\end{align*}", "i = 1, \\dots, n .")]
+    [InlineData("\\begin{equation}\ny_i = 2", "y_i = 2")]
+    public void Displayed_mathematics_is_protected(string text, string inside) { var at = text.IndexOf(inside, StringComparison.Ordinal); Assert.Contains(TextTools.Protected(text), p => p.Start <= at && p.End >= at + inside.Length); }
+
+    [Fact] public void Numbers_in_words_must_stay() { Assert.Equal(["seventy-one"], TextTools.Lost("a woman of seventy-one", "a woman in her seventies")); Assert.Empty(TextTools.Lost("I read 3 articles.", "I read three articles.")); Assert.Equal(["23"], TextTools.Lost("We asked 23 writers.", "We asked writers.")); }
+
+    [Theory]
+    [InlineData("I can't wait anymore.", "I'm really looking forward to it.", true)]
+    [InlineData("I can't wait anymore.", "Unfortunately, I am unable to wait any longer.", false)]
+    [InlineData("Take the bus to the old harbour. Our writers met there last month.", "Take the bus to the old harbour.", true)]
+    [InlineData("We ask 23 people about their daily work.", "We asked 23 people about their daily work.", false)]
+    public void A_rewrite_that_changes_facts_is_refused(string before, string after, bool bad) => Assert.Equal(bad, Assistant.Doubts(before, after, "polite").Bad > 0);
+
+    [Fact] public void Stronger_claims_are_named() { var (found, bad) = Assistant.Doubts("The coverage is good and may be small.", "The coverage is excellent and is small.", "improve"); Assert.Equal(0, bad); Assert.Contains("too strong: excellent", found); Assert.Equal(2, found.Count); }
+
+    [Fact] public void Poorly_is_still_negative() => Assert.Equal(0, Assistant.Doubts("The Lasso doesn't work well with heavy tails.", "The Lasso performs poorly with heavy tails.", "academic").Bad);
+    [Fact] public void Significant_is_not_invented() { Assert.Equal("The error is considerably smaller.", TextTools.NotSignificant("The error is a lot smaller.", "The error is significantly smaller.")); Assert.Equal("a significant effect", TextTools.NotSignificant("a big significant effect", "a significant effect")); }
+
+    [Theory]
+    [InlineData("USD 12.40 is as far as we can go.", "USD 12.40 is the maximum we can agree to.", true)]
+    [InlineData("We need at least 5 people.", "We require a minimum of 5 people.", false)]
+    [InlineData("USD 12.40 is as far as we can go.", "USD 12.40 is as far as we are able to go.", false)]
+    public void Limits_keep_their_direction(string before, string after, bool bad) => Assert.Equal(bad, Assistant.Doubts(before, after, "formal").Bad > 0);
+    [Fact] public void Formal_text_has_no_contractions() => Assert.Equal("We cannot go lower and will not ship.", StyleRules.Expand("We can't go lower and won't ship."));
+
+    [Fact] public void The_conclusion_goes_last()
+    {
+        string[] p = ["Nowadays many students miss lectures.", "In conclusion, record them.", "Firstly, they help.", "However, some disagree."]; var roles = new Dictionary<int, string> { [0] = "开头", [1] = "结论", [2] = "论点", [3] = "反方" };
+        Assert.Equal([0, 2, 3, 1], Assistant.Order(p, roles)!); roles[1] = "论点"; Assert.Null(Assistant.Order(p, roles));
+    }
+
+    [Fact] public void Swapped_letters_are_one_slip() => Assert.Equal(1, Edits.Distance("recieve", "receive"));
+
+    [Theory]
+    [InlineData("Dear diary, yesterday was Sunday. We went out.", WritingMode.General)]
+    [InlineData("Hello everyone, my name is Xiao Lin. I come from Wuhan.", WritingMode.General)]
+    [InlineData("Hi professor, I could not finish the essay. Can I have more time?", WritingMode.Business)]
+    [InlineData("Hi Anna,\nthanks for the photos. See you soon.\nBest,\nTom", WritingMode.Email)]
+    public void Scenes(string text, WritingMode mode) => Assert.Equal(mode, Scene(text).Mode);
+
+    [Theory]
+    [InlineData("vi. 去；走；达到  vt. 以...打赌；对付", "vi. 去；走；达到")] [InlineData("n. 图书馆；藏书；库；房", "n. 图书馆；藏书；库")] [InlineData("", "")]
+    public void Meanings_are_short(string zh, string want) => Assert.Equal(want, WordBook.Short(zh));
+}

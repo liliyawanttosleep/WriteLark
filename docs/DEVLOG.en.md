@@ -2,6 +2,22 @@
 
 Chinese version: `DEVLOG.zh-CN.md`. Newest first. Structure and commands: `../AGENTS.md`.
 
+## 2026-12-31 — Changes after the first round of role tests
+
+Agents in roles 1–7 operated the packaged program and scored it 71, 72, 66, 72, 67, 68, 72 (roles 8–10 only test the new version). Main problems and what was done:
+
+- **Rewrites changed facts** (a lowest price became a highest one, lost sentences, negation, stronger claims): text is now rewritten line by line, and code compares figures, sentences, negation and the direction of limits. A bad result is tried again, three times at most, then only the grammar is corrected; a changed strength of claim is shown to the user.
+- **"What to write next" agreed to the other side's terms**: when a message asks for something and the writer has not answered yet, it offers one sentence each to agree, decline and discuss, labelled by the program; figures nobody wrote stay open.
+- **Completion off topic**: it stops when the whole of it is less than about 20 % sure, writes no dates or figures, stays away after a sign-off, and knows the message being answered (on this computer only).
+- **The caret jumped after a correction**: editor and extension now return to where the writer was.
+- **Missed errors**: sentences that the model returned unchanged are read a second time; "yesterday" in one sentence informs the tense of the next; LaTeX environments are protected.
+- Overall advice: the model names the role of each paragraph, code decides the order; in rich text the order is only advised.
+- Interface: view of the clean result; stale previews close; a site switched off can be reopened at once; the selection bar follows the scene.
+
+Tests (packaged program): units 115 + 16, browser 13/13, Word and other programs 23/23. Corpora: own 131/133 found, no false alarm; second set 157/160, 1 false alarm; former blind set 147/150, none (all used for tuning by now).
+
+**Still weak**: the 4B model sometimes adds a detail ("45 days" became "a 45-day lead time") that code may not notice; dangling modifiers are mostly missed.
+
 ## 2026-12-31 — 0.1.0 candidate
 
 **Works and was tested**

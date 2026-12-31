@@ -29,8 +29,8 @@ public sealed class Api(Engine engine, Action showApp)
             case "complete": return new { text = await engine.CompleteAsync(Text("before"), context, ct).ConfigureAwait(false) };
             case "rewrite":
                 var text = Text("text");
-                return await engine.Assistant.RewriteAsync(UserAction.FromClick("rewrite"), text, Text("goal"), engine.ToneFor(text, context), null, ct).ConfigureAwait(false);
-            case "review": return await engine.Assistant.ReviewAsync(UserAction.FromClick("review"), Text("text"), engine.ToneFor(Text("text"), context), ct).ConfigureAwait(false);
+                return await engine.Assistant.RewriteAsync(UserAction.FromClick("rewrite"), text, Text("goal"), engine.ToneFor(text, context), null, ct, context.DocId).ConfigureAwait(false);
+            case "review": return await engine.Assistant.ReviewAsync(UserAction.FromClick("review"), Text("text"), engine.ToneFor(Text("text"), context), ct, (bool?)m["rich"] != true, context.DocId).ConfigureAwait(false);
             case "next":
                 var around = !engine.Assistant.UsesCloud || engine.Settings.Current.CloudSeesPage ? context.Nearby : "";
                 return new { ideas = await engine.Assistant.NextAsync(UserAction.FromClick("next"), Text("text"), around, engine.ToneFor(Text("text"), context), ct).ConfigureAwait(false) };

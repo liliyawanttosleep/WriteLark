@@ -135,14 +135,16 @@ public sealed class EditorBox : Grid
     /// <summary>Replaces places in one step that a single Ctrl+Z takes back.</summary>
     public void Apply(IReadOnlyList<(Issue Issue, Fix Fix)> items)
     {
-        _applying = true; Box.BeginChange();
+        // The writer goes on where they were, not at the corrected word.
+        var caret = Box.CaretIndex; _applying = true; Box.BeginChange();
         try
         {
             foreach (var (i, f) in items.OrderByDescending(x => x.Issue.Start))
             {
                 if (i.End > Box.Text.Length || Box.Text.Substring(i.Start, i.Length) != i.Original) continue;
-                Box.Select(i.Start, i.Length); Box.SelectedText = f.Text; Box.Select(i.Start + f.Text.Length, 0);
+                Box.Select(i.Start, i.Length); Box.SelectedText = f.Text; if (caret >= i.End) caret += f.Text.Length - i.Length; else if (caret > i.Start) caret = i.Start + f.Text.Length;
             }
+            Box.Select(Math.Clamp(caret, 0, Box.Text.Length), 0);
         }
         finally { Box.EndChange(); _applying = false; }
     }
@@ -190,6 +192,13 @@ public sealed class EditorBox : Grid
     private sealed class Layer(EditorBox owner) : FrameworkElement
     {
         protected override void OnRender(DrawingContext dc)
+        {
+            // Between a change of the text and its layout the line numbers are the old ones: draw again when the layout is done.
+            try { Draw(dc); } catch (ArgumentOutOfRangeException) { if (_again) return; _again = true; Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { InvalidateVisual(); Dispatcher.BeginInvoke(DispatcherPriority.Background, () => _again = false); }); }
+        }
+        private bool _again;
+
+        private void Draw(DrawingContext dc)
         {
             var box = owner.Box; if (!box.IsLoaded || ActualHeight < 1) return; var text = box.Text;
             int first = box.GetFirstVisibleLineIndex(), last = box.GetLastVisibleLineIndex(); if (first < 0 || last < 0) return;

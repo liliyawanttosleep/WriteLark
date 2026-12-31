@@ -40,7 +40,7 @@ public sealed class WriterView : Grid
         Children.Add(Make.Card(Editor, 0).At(1));
         Children.Add(new ScrollViewer { Content = _side, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(12, 0, 0, 0), Focusable = false }.At(1, 1));
         Children.Add(_status.At(2, 0, 2).Gap(2, 8, 0, 0));
-        Editor.Checked += ShowIssues; _engine.Local.StateChanged += Later; _engine.Settings.Changed += OnSettings;
+        Editor.Checked += OnText; Editor.Checked += ShowIssues; _engine.Local.StateChanged += Later; _engine.Settings.Changed += OnSettings;
         Unloaded += (_, _) => { _engine.Local.StateChanged -= Later; _engine.Settings.Changed -= OnSettings; }; Loaded += (_, _) => { _engine.Local.StateChanged -= Later; _engine.Local.StateChanged += Later; _engine.Settings.Changed -= OnSettings; _engine.Settings.Changed += OnSettings; ShowIssues(); };
     }
 
@@ -61,7 +61,7 @@ public sealed class WriterView : Grid
         if (Editor.Text.Trim().Length == 0) { _side.Children.Add(Make.Label("在左边写或粘贴英文，停顿一下就会检查。", 14, Make.Text2)); _side.Children.Add(Make.Label("红线是拼写，蓝线是语法，紫线是风格。灰色文字是续写建议，按 Tab 接受。", 13, Make.Text3).Gap(top: 8)); }
         else
         {
-            _side.Children.Add(Make.Label(list.Count == 0 ? "没有发现问题" : $"{list.Count} 处建议", 15, Make.Text1, true).Gap(bottom: 8));
+            _side.Children.Add(Make.Label(list.Count == 0 ? "暂时没有发现问题" : $"{list.Count} 处建议", 15, Make.Text1, true).Gap(bottom: 8));
             foreach (var i in list.Take(60)) _side.Children.Add(Item(i));
             if (list.Count > 60) _side.Children.Add(Make.Label($"还有 {list.Count - 60} 处，改完前面的会继续列出", 12, Make.Text3));
             if (Editor.Result is { Tips.Count: > 0 } r) { _side.Children.Add(Make.Label("这类文字还可以注意", 14, Make.Text1, true).Gap(top: 12, bottom: 4)); foreach (var t in r.Tips) _side.Children.Add(Make.Label("· " + t, 13, Make.Text2).Gap(bottom: 4)); }
@@ -83,7 +83,7 @@ public sealed class WriterView : Grid
 
     private void FixAll()
     {
-        var items = Editor.Issues.Where(i => i.Kind != IssueKind.Style && i.Fixes.Count > 0).Select(i => (i, i.Fixes[0])).ToList(); if (items.Count == 0) return;
+        var items = Editor.Issues.Where(i => i.Kind != IssueKind.Style && !i.Unsure && i.Fixes.Count > 0).Select(i => (i, i.Fixes[0])).ToList(); if (items.Count == 0) return;
         Editor.Apply(items); Editor.Box.Focus();
     }
 
@@ -98,18 +98,21 @@ public sealed class WriterView : Grid
         catch (OperationCanceledException) { }
         catch (Exception e) { if (e is not CloudException) AppLog.Error("work", e); if (!stop.IsCancellationRequested) { _side.Children.Clear(); _side.Children.Add(Make.Label(e is CloudException ? e.Message : "处理时出错了，请再试一次", 14)); _side.Children.Add(Make.Act("返回", Back).Gap(top: 10)); } }
     }
-    private void Back() { _showingResult = false; ShowIssues(); }
+    /// <summary>The text that the result on show belongs to. When it is gone, so is the result.</summary>
+    private (int Start, string Text)? _shown;
+    private void OnText() { if (_shown is { } s && (s.Start + s.Text.Length > Editor.Text.Length || string.CompareOrdinal(Editor.Text, s.Start, s.Text, 0, s.Text.Length) != 0)) Back(); }
+    private void Back() { _shown = null; _showingResult = false; ShowIssues(); }
 
     private void Rewrite(string goal)
     {
         var click = UserAction.FromClick(goal); var (start, text) = Part(); var tone = SceneNow();
-        Work("正在改写…", async ct => { var r = await Task.Run(() => _engine.Assistant.RewriteAsync(click, text, goal, tone, null, ct), ct); if (!ct.IsCancellationRequested) ShowDiff(start, text, r, null); });
+        Work("正在改写…", async ct => { var r = await Task.Run(() => _engine.Assistant.RewriteAsync(click, text, goal, tone, null, ct, Editor.DocId), ct); if (!ct.IsCancellationRequested) ShowDiff(start, text, r, null); });
     }
 
     private void Review()
     {
         var click = UserAction.FromClick("review"); var (start, text) = Part(); var tone = SceneNow();
-        Work("正在通读…", async ct => { var r = await Task.Run(() => _engine.Assistant.ReviewAsync(click, text, tone, ct), ct); if (!ct.IsCancellationRequested) ShowDiff(start, text, r.Better, r.Notes); });
+        Work("正在通读…", async ct => { var r = await Task.Run(() => _engine.Assistant.ReviewAsync(click, text, tone, ct, true, Editor.DocId), ct); if (!ct.IsCancellationRequested) ShowDiff(start, text, r.Better, r.Notes); });
     }
 
     private void Next()
@@ -128,14 +131,16 @@ public sealed class WriterView : Grid
     /// <summary>Every change can be clicked away before anything is replaced.</summary>
     private void ShowDiff(int start, string text, RewriteResult? r, string? notes)
     {
-        _side.Children.Clear();
+        _side.Children.Clear(); _shown = (start, text);
         if (notes is { Length: > 0 }) _side.Children.Add(Make.Card(Make.Label(notes, 13), 12).Gap(bottom: 10));
         if (r is not null && r.Changes.Count > 0)
         {
             var on = r.Changes.Select(_ => true).ToArray(); var body = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 23 }.Res(TextBlock.ForegroundProperty, Make.Text1);
+            var clean = false;
             void Draw()
             {
                 body.Inlines.Clear(); var pos = 0;
+                if (clean) { body.Inlines.Add(new Run(Edits.Apply(text, r.Changes.Where((_, k) => on[k])))); return; }
                 foreach (var (c, k) in r.Changes.Select((c, k) => (c, k)))
                 {
                     if (c.Start > pos) body.Inlines.Add(new Run(text[pos..c.Start]));
@@ -148,15 +153,16 @@ public sealed class WriterView : Grid
             }
             Draw();
             _side.Children.Add(Make.Label($"{r.Changes.Count} 处修改 · {r.Engine}", 14, Make.Text1, true).Gap(bottom: 4)); _side.Children.Add(Make.Label("点某处可以保留原文", 12, Make.Text3).Gap(bottom: 8));
-            if (r.Lost.Count > 0) _side.Children.Add(Make.Card(Make.Label("请核对：改写后找不到 " + string.Join("、", r.Lost.Take(6)), 13, "SpellBrush"), 10).Gap(bottom: 8));
+            if (r.Lost.Count > 0) _side.Children.Add(Make.Card(Make.Label("请核对：" + string.Join("；", r.Lost.Take(6)), 13, "SpellBrush"), 10).Gap(bottom: 8));
             _side.Children.Add(Make.Row(Make.Act("应用", () =>
             {
                 if (start + text.Length > Editor.Text.Length || Editor.Text.Substring(start, text.Length) != text) { _side.Children.Insert(0, Make.Label("原文已经变了，请重新改写。", 13, "SpellBrush").Gap(bottom: 8)); return; }
                 Editor.ReplaceAll(start, text.Length, Edits.Apply(text, r.Changes.Where((_, k) => on[k]))); Back();
             }, SymbolRegular.Checkmark24, true), Make.Act("复制结果", () => Clipper.Set(Edits.Apply(text, r.Changes.Where((_, k) => on[k])))), Make.Act("放弃", Back)));
+            Wpf.Ui.Controls.Button view = null!; view = Make.Act("只看改后的文字", () => { clean = !clean; view.Content = clean ? "显示修改之处" : "只看改后的文字"; Draw(); }); _side.Children.Add(view.Gap(bottom: 4));
             _side.Children.Add(Make.Card(body, 12));
         }
-        else { _side.Children.Add(Make.Label(r is null && notes is not null ? "" : "这段文字不需要修改。", 14)); _side.Children.Add(Make.Act("返回", Back).Gap(top: 8)); }
+        else { _side.Children.Add(Make.Label(r is null && notes is not null ? "" : "这段文字已经符合要求，没有需要改的地方。", 14)); _side.Children.Add(Make.Act("返回", Back).Gap(top: 8)); }
     }
 }
 

@@ -24,10 +24,16 @@ public sealed class WordBook : IDisposable
         ["accept"] = "v. 接受", ["information"] = "n. 信息（不可数）", ["quite"] = "adv. 相当", ["quiet"] = "a. 安静的", ["passed"] = "v. 通过；经过（过去式）",
         ["past"] = "n./a. 过去；过去的", ["principal"] = "n. 校长；a. 主要的", ["principle"] = "n. 原则；原理", ["definitely"] = "adv. 肯定地；一定",
         ["response"] = "n. 回复；反应", ["interested"] = "a. 感兴趣的", ["interesting"] = "a. 有趣的", ["accommodate"] = "v. 容纳；提供住宿；适应",
+        ["are"] = "be 动词，用于 you / we / they 和复数：是", ["is"] = "be 动词，用于 he / she / it 和单数：是", ["am"] = "be 动词，用于 I：是", ["was"] = "is / am 的过去式：是", ["were"] = "are 的过去式：是", ["has"] = "v. 有（主语是 he / she / it）", ["have"] = "v. 有；吃；已经（完成时）", ["had"] = "have 的过去式：有；已经",
+        ["an"] = "一个（用在元音读音前）", ["a"] = "一个", ["the"] = "这个；那个（特指）", ["do"] = "v. 做", ["does"] = "do 的第三人称单数", ["did"] = "do 的过去式", ["to"] = "到；向；（to + 动词原形）去做", ["of"] = "prep. ……的", ["it"] = "pron. 它", ["ice cream"] = "n. 冰淇淋",
+        ["go"] = "v. 去", ["eat"] = "v. 吃", ["get"] = "v. 得到；变得", ["take"] = "v. 拿；带走；花费", ["make"] = "v. 做；使", ["see"] = "v. 看见", ["come"] = "v. 来", ["say"] = "v. 说", ["tell"] = "v. 告诉", ["give"] = "v. 给", ["find"] = "v. 找到；发现", ["think"] = "v. 想；认为", ["know"] = "v. 知道", ["write"] = "v. 写",
+        ["buy"] = "v. 买", ["bring"] = "v. 带来", ["teach"] = "v. 教", ["speak"] = "v. 说（语言）", ["leave"] = "v. 离开；留下", ["feel"] = "v. 感觉", ["keep"] = "v. 保持；保留", ["begin"] = "v. 开始", ["run"] = "v. 跑；经营", ["put"] = "v. 放", ["let"] = "v. 让", ["meet"] = "v. 见面；遇见", ["pay"] = "v. 付款", ["send"] = "v. 发送", ["sit"] = "v. 坐", ["stand"] = "v. 站",
+        ["understand"] = "v. 理解", ["become"] = "v. 变成", ["call"] = "v. 叫；打电话", ["try"] = "v. 尝试", ["ask"] = "v. 问；请求", ["need"] = "v. 需要", ["work"] = "v. 工作 n. 工作；作品", ["use"] = "v. 使用", ["want"] = "v. 想要", ["look"] = "v. 看", ["play"] = "v. 玩；演奏", ["move"] = "v. 移动；搬家", ["live"] = "v. 住；生活", ["believe"] = "v. 相信", ["happen"] = "v. 发生",
+        ["learn"] = "v. 学习；得知", ["borrow"] = "v. 借入", ["lend"] = "v. 借出", ["spend"] = "v. 花费", ["catch"] = "v. 抓住；赶上", ["break"] = "v. 打破", ["drink"] = "v. 喝", ["sleep"] = "v. 睡觉", ["wear"] = "v. 穿；戴", ["win"] = "v. 赢", ["fall"] = "v. 落下", ["grow"] = "v. 生长；增长", ["choose"] = "v. 选择", ["drive"] = "v. 开车", ["help"] = "v./n. 帮助", ["like"] = "v. 喜欢 prep. 像", ["people"] = "n. 人们（复数）",
         ["bored"] = "a. 感到无聊的", ["boring"] = "a. 令人无聊的", ["excited"] = "a. 感到兴奋的", ["exciting"] = "a. 令人兴奋的", ["piece"] = "n. 块；片；件",
     };
     private static readonly HashSet<string> NoGloss = new(StringComparer.OrdinalIgnoreCase)
-    { "a", "an", "the", "i", "is", "are", "am", "was", "were", "be", "been", "being", "do", "does", "did", "has", "have", "had", "to", "of", "it" };
+    { "a", "an", "the", "i", "is", "are", "am", "was", "were", "be", "been", "being", "do", "does", "did", "has", "have", "had", "to", "of", "it", "by", "at", "in", "on", "for", "with", "that", "which", "there" };
 
     private readonly SqliteConnection _db;
     private readonly ConcurrentDictionary<string, WordEntry?> _cache = new(StringComparer.OrdinalIgnoreCase);
@@ -67,6 +73,21 @@ public sealed class WordBook : IDisposable
     public string Gloss(string text)
     {
         var word = text.Trim().TrimEnd('.', ',', ';', ':', '!', '?');
+        if (Better.TryGetValue(word, out var own)) return own;
+        // "forward to meeting": the verb, not "a meeting"
+        if (word.EndsWith("ing", StringComparison.OrdinalIgnoreCase) && Find(word) is { Lemma.Length: > 0 } f && Find(f.Lemma) is { } root && root.Is('v') && root.Forms.GetValueOrDefault('i') == f.Word) return Better.GetValueOrDefault(f.Lemma) ?? Short(root.Zh);
+        return Short(Meaning(word));
+    }
+
+    /// <summary>The first two senses of the first part of speech: a beginner cannot choose among eight.</summary>
+    public static string Short(string zh)
+    {
+        var parts = Regex.Split(zh.Trim(), @"\s+(?=(?:n|v|vt|vi|a|adj|adv|ad|prep|conj|pron|num|int|aux|art)\.)"); var first = parts[0]; if (first.Length == 0) return "";
+        return string.Join('；', first.Split(['；', ';', '，', ',']).Take(3)).Trim();
+    }
+
+    private string Meaning(string word)
+    {
         if (word.Contains(' '))
         {   // "to finish" / "are interested": explain the one content word
             var content = word.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => !NoGloss.Contains(w) && Find(w) is { } e && !e.Is('i')).ToList();

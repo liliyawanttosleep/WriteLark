@@ -1,0 +1,15 @@
+# From role tests, round 1: sentences whose mistakes were missed or explained badly
+agreement|Many students believe that lecture recordings [is=>are] helpful for them.
+article|It is good for [most of students=>most students/most of the students] in our university.
+conditional|It is unfair if they [lost=>lose] the chance to learn.
+agreement|Some teachers think recording lectures [bring=>brings] many problems to the university.
+agreement|The details of the algorithm [is=>are] given in the appendix.
+agreement|The results [is=>are] robust to the choice of the kernel.
+form|[Compare=>Compared] with the method of Zhang et al., our estimator is faster.
+quantity|The design contains [less=>fewer] observations per cluster than the theory requires.
+agreement|The evidence presented in Sections 3 and 4 [are=>is], however, not yet sufficient.
+form|I worked there as a [master=>master's] student.
+order|[I and my mother=>My mother and I] went shopping after dinner.
+quantity|There are four [persons=>people] in my family.
+preposition|I play football with my classmates [in=>at/on] the weekend.
+form|At night I like to [play computer=>play computer games/play on the computer] with my brother.

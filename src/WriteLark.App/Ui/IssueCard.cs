@@ -37,7 +37,7 @@ public sealed class IssueCard : Border
             var content = Make.Stack(line); content.HorizontalAlignment = HorizontalAlignment.Left;
             if (fix.Gloss.Length > 0) content.Children.Add(Make.Label(fix.Gloss, 12.5, Make.Text2).Gap(top: 2));
             var button = new Wpf.Ui.Controls.Button { Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 6, 10, 7), Margin = new Thickness(0, 6, 0, 0), Focusable = false, Appearance = k == 0 ? ControlAppearance.Secondary : ControlAppearance.Transparent };
-            System.Windows.Automation.AutomationProperties.SetName(button, "改为 " + fix.Text.Trim());
+            System.Windows.Automation.AutomationProperties.SetName(button, fix.Text.Trim().Length == 0 ? "删除" : "改为 " + fix.Text.Trim());
             button.Click += (_, _) => Accepted?.Invoke(issue, fix); body.Children.Add(button);
         }
         if (issue.Why.Length > 0 && !(issue.Kind == IssueKind.Spelling && issue.Why == "拼写错误")) body.Children.Add(Make.Label(issue.Why, 12.5, Make.Text1).Gap(2, 8, 2, 0));
