@@ -54,6 +54,11 @@ public class SkipTests
         t.Filter("d", "", [], "lol"); Assert.Empty(t.Filter("d", "", [Bad("forgor", 4)], "lol forgor").Show);
         t.Filter("e", "", [Bad("recieve", 2)], "I recieve your letter"); clock.Now += TimeSpan.FromSeconds(9); t.Filter("e", "", [], "I receive your letter"); Assert.Single(t.Filter("e", "", [Bad("recieve", 30)], "I receive your letter and I recieve").Show);      // corrected in between
     }
+    [Fact] public void The_next_message_may_begin_with_the_same_words()
+    {
+        var clock = new Clock(); var t = new SkipTracker(clock); Assert.Single(t.Filter("d", "", [Bad("pupperr", 7)], "my gud pupperr", chat: true).Show); clock.Now += TimeSpan.FromSeconds(5);
+        t.Filter("d", "", [], "", chat: true); Assert.Empty(t.Filter("d", "", [Bad("pupperr", 7)], "my gud pupperr", chat: true).Show); Assert.Empty(t.Filter("d", "", [Bad("pupperr", 7)], "my gud pupperr is back", chat: true).Show);
+    }
     [Fact] public void Ignore_works_at_once() { var t = new SkipTracker(); t.Ignore("d", "teh", "spelling", true); Assert.Empty(t.Filter("d", "", [Bad("Teh", 0)]).Show); }
 }
 

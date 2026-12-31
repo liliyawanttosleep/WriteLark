@@ -79,6 +79,14 @@ public class RoundOneTests
 
     [Fact] public void Asking_a_colleague_is_no_visit() => Assert.NotEmpty(TextTools.Judged("I'm happy to go back to Haoran.", "I would be happy to visit Haoran again."));
 
+    [Fact] public void The_writer_stays_the_writer()
+    {
+        Assert.Contains("I → you", TextTools.Judged("yo cant make it tmrw, got a dentist appt at 3. luv u", "You can't make it tomorrow, as you have a dentist appt at 3. Love you!"));
+        Assert.Contains("I → you", TextTools.Judged("I am writing to ask that if you have received the photos which I have sent to you", "u want to know if I got the photos u sent"));
+        Assert.DoesNotContain("I → you", TextTools.Judged("Can you come? You are late.", "Could you come? You are late."));
+        Assert.DoesNotContain("I → you", TextTools.Judged("I'm sorry I can't come tomorrow.", "sorry, I can't make it tomorrow! hope you have fun"));
+    }
+
     [Fact] public void The_conclusion_goes_last()
     {
         string[] p = ["Nowadays many students miss lectures.", "In conclusion, record them.", "Firstly, they help.", "However, some disagree."]; var roles = new Dictionary<int, string> { [0] = "开头", [1] = "结论", [2] = "论点", [3] = "反方" };

@@ -61,7 +61,7 @@ public sealed class SkipTracker(TimeProvider? clock = null)
         lock (d)
         {
             // A chat message that was sent as it was, or a text that made room for a new one: its hints were seen and not taken.
-            if (d.Gone.Length > 0 && text == d.Gone) { foreach (var w in d.With) { d.Skipped.Remove(w); d.Auto.Remove(w); d.Seen.Remove(w); } d.Gone = ""; }        // it was only deleted and brought back
+            if (!chat && d.Gone.Length > 0 && text == d.Gone) { foreach (var w in d.With) { d.Skipped.Remove(w); d.Auto.Remove(w); d.Seen.Remove(w); } d.Gone = ""; }        // it was only deleted and brought back
             // Learners make the same mistake in the next text too. Only friends write small and send it as it is.
             var sent = d.Texts.TryGetValue(scope, out var old) && casual && (chat || text.Length + issues.Count == 0 && char.IsLower(old.TrimStart().FirstOrDefault()) || old.Length < 200 && char.IsLower(old.TrimStart().FirstOrDefault()));
             if (old is not null && Replaced(old, text) && !sent) { foreach (var w in d.Auto) { d.Skipped.Remove(w); d.Seen.Remove(w); } d.Auto.Clear(); foreach (var (word, places) in d.Places) if (places.GetValueOrDefault(scope) > 0) d.Seen.Remove(word); }

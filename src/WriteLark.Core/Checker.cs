@@ -67,6 +67,8 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         // The sentence is still being written: its end is not judged yet.
         if (text[Math.Min(text.Length, i.End)..].Trim().Length == 0 && i.Original.Trim() is "," or ";" or ":" or "-" or "–") return false;
         if (i.Rule == "capital" && (AfterShort().IsMatch(text.AsSpan(Math.Max(0, i.Start - 12), Math.Min(12, i.Start))) || i.Start > 0 && text[..i.Start].TrimEnd(' ') is { Length: > 0 } lead && TextTools.IsCjk(lead[^1]))) return false;
+        if (i.Kind == IssueKind.Spelling && Stretched().IsMatch(i.Original) && tone.Mode is WritingMode.Chat or WritingMode.Social or WritingMode.General or WritingMode.Article) return false;
+        if (tone.Level < 60 && i.Kind == IssueKind.Spelling && Regex.IsMatch(i.Original, "^(?:hbu|wbu|wyd|wya|appt|tmrw|tmr|gm|gn|luv|fam|msg|sry|sth|smth|abt|bday|pic|pics|vibin|lemme|ily|ofc|fyi|istg|smh)$", RegexOptions.IgnoreCase)) return false;
         if (tone.Mode == WritingMode.Social && tone.Level < 45 && i.Rule is "capital" or "lower-i") return false;
         if (tone.Mode == WritingMode.Chat && tone.Level < 45 || tone.Level < 25)
         {   // Friends do not mind these.
@@ -79,6 +81,8 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
 
     [GeneratedRegex(@"^(?:lol|lmao|rofl|omg|btw|idk|tbh|imo|imho|brb|cya|ya|yea|yeah|yep|nope|nah|thx|ty|np|pls|plz|gonna|wanna|gotta|kinda|sorta|lemme|gimme|dunno|cuz|coz|ur|u|r|bro|dude|sis|haha\w*|hehe\w*|hmm+|ahh*|ooh+|so{2,}|yes{2,}|no{2,}|we+ll|hey+|hi{2,}|luv|tmr|tmrw|tho|thru|bday|pic|pics|ikr|smh|fyi|asap|omw|ngl|fr|rn|jk|irl|ily|n|sum|ttyl|k-?pop|smol|wuv|sm|dm|pov|af|ofc|obv|def|prob|probs|gonna|gn|gm|sup|wassup|y'all)$", RegexOptions.IgnoreCase)]
     private static partial Regex ChatWord();
+    /// <summary>yummyyy, goooo, foood: stretched on purpose.</summary>
+    [GeneratedRegex(@"([a-z])\1\1", RegexOptions.IgnoreCase)] private static partial Regex Stretched();
     [GeneratedRegex(@"(?:\bcf|\be\.g|\bi\.e|\bvs|\bal|\betc|\bapprox|\bresp|\bFig|\bEq|\bNo|\b[A-Z]\w{0,2}\.[A-Z]\w{0,3}|\b[MB](?:Eng|Sc))\.\s*$")] private static partial Regex AfterShort();
 
     private async Task FillFastAsync(List<string> missing, CancellationToken ct)
@@ -295,6 +299,9 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
             if (why.StartsWith("加 -s：动词", StringComparison.Ordinal) && Regex.IsMatch(before[..e.Start], @"\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten|many|some|several|few|these|those|all|both|of|lot of|other)\s+(?:[a-z]+\s+)?$", RegexOptions.IgnoreCase)) (rule, why) = ("number", "这里用名词复数");
             if (why.StartsWith("加 -s：动词", StringComparison.Ordinal) && Regex.IsMatch(before[(e.Start + e.Length)..], @"^\s+(?:the|a|an|my|your|his|her|its|our|their|me|us|him|them|it|this|that|these|those|to|people)\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(before[..e.Start], @"\b(?:the|a|an|of|these|those|many|some|two|three|my|your|our|their)\s+$", RegexOptions.IgnoreCase)) (rule, why) = ("agreement", "主语是第三人称单数，动词要加 -s / -es");
             if (kind == IssueKind.Spelling && !e.Old.Contains(' ') && fix.Length > 1 && fix[^1] is ',' or '.' or '!' && char.IsLetterOrDigit(e.Old[^1])) fix = fix.TrimEnd(',', '.', '!');      // "K-pop,": the word, not the mark after it
+            // "to it." where the writer has no full stop yet; "; it's" in a message.
+            if (fix.Length > 1 && fix[^1] == '.' && char.IsLetterOrDigit(e.Old.LastOrDefault()) && e.Start + e.Length == before.Length) fix = fix.TrimEnd('.');
+            if (fix.StartsWith("; ", StringComparison.Ordinal) && rule is not "punctuation" && !e.Old.StartsWith(';')) fix = (e.Old.StartsWith(' ') ? " " : "") + fix[2..];
             list.Add(new Issue(e.Start, e.Length, kind, rule, e.Old, [new Fix(fix, rule == "punctuation" ? "" : rule == "number" ? book.NounGloss(fix) : book.Gloss(fix, Edits.IsVerbRule(rule)))], why, "model"));
         }
         return list;
@@ -348,6 +355,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         if (Regex.IsMatch(e.Text, "^" + Regex.Escape(e.Old) + "e?s$") && Regex.IsMatch(sentence, @"\b(?:essential|important|vital|necessary|crucial|imperative|suggest\w*|recommend\w*|insist\w*|request\w*|demand\w*|propos\w*|requir\w*)\s+that\b[^.!?;]*$", RegexOptions.IgnoreCase)) return true;
         // "In my third year I": the comma is a choice.
         if (e.Text.Trim() == "," + e.Old.Trim() || e.Text.TrimEnd() == e.Old.TrimEnd() + ",") { var lead = Regex.Match(sentence + (e.Text.Trim()[0] == ',' ? "" : e.Old), @"(?:^|[.!?]\s+)(?:In|On|At|During|After|Before|For|By)\s+(?:[\w'’-]+\s*){1,5}$"); if (lead.Success) return true; }
+        if (e.Old.Trim() is "u" or "U" or "ur" or "r" && !e.Text.Trim().StartsWith("you", StringComparison.OrdinalIgnoreCase) && !e.Text.Trim().StartsWith("are", StringComparison.OrdinalIgnoreCase)) return true;
         // Idioms as people say them.
         if (Regex.IsMatch(sentence, @"\b[Ff]ingers\s*$") || e.Old == "crossed" && e.Text == "crossed," || Regex.IsMatch(sentence, @"\b(?:hit|on|off|above|below)\s*$", RegexOptions.IgnoreCase) && Regex.IsMatch(e.Text + after, @"^\s*(?:the|a|our)?\s*target\b")) return true;
         // "Were the instrument as clean as they suggest": one instrument.

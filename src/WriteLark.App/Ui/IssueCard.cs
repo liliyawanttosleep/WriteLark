@@ -42,7 +42,7 @@ public sealed class IssueCard : Border
         }
         if (issue.Why.Length > 0 && !(issue.Kind == IssueKind.Spelling && issue.Why == "拼写错误")) body.Children.Add(Make.Label(issue.Why, 12.5, Make.Text1).Gap(2, 8, 2, 0));
         var foot = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-8, 6, 0, 0) };
-        foot.Children.Add(Small("忽略", () => Ignored?.Invoke(issue), "本文档内不再提示"));
+        foot.Children.Add(Small("忽略", () => Ignored?.Invoke(issue), "本文档内不再提示，重新打开后恢复；要永久不提示，请用“加入词典”"));
         if (issue.Kind == IssueKind.Spelling) foot.Children.Add(Small("加入词典", () => Learned?.Invoke(issue), "以后都不再提示这个词"));
         body.Children.Add(foot); Child = body;
     }
