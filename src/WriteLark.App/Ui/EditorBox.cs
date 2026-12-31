@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -93,7 +94,7 @@ public sealed class EditorBox : Grid
                 var context = Context with { DocId = DocId, Caret = Box.CaretIndex }; var r = await Task.Run(() => _engine.CheckAsync(text, context, deep, ct), ct);
                 if (ct.IsCancellationRequested || Box.Text != text) return;
                 // The quick look must not make known findings of the thorough one flicker.
-                Issues = !r.More && (deep || !r.DeepAvailable) ? r.Issues : [.. r.Issues, .. Issues.Where(o => o.Source == "model" && o.End <= text.Length && text.Substring(o.Start, o.Length) == o.Original && !r.Issues.Any(o.Overlaps))];
+                Issues = !r.More && (deep || !r.DeepAvailable) ? r.Issues : Edits.Keep(r.Issues, Issues, text);
                 Result = r; _layer.InvalidateVisual(); Checked?.Invoke();
                 if (!r.More && (deep || !r.DeepAvailable || !_engine.Settings.Current.Deep)) break;
             }
@@ -134,6 +135,12 @@ public sealed class EditorBox : Grid
     }
     private bool _byKey;
 
+    /// <summary>A whole sentence: never inside a word or a sentence, and with spaces around it.</summary>
+    public void InsertSentence(string s)
+    {
+        var t = Box.Text; var at = Box.CaretIndex; if (at > 0 && at < t.Length && !"\r\n".Contains(t[at]) && !Regex.IsMatch(t[..at], @"(?:^|[.!?\n]\s*)$")) { var m = Regex.Match(t[at..], @"[.!?]+(?=\s|$)|(?=[\r\n])|$"); at += m.Index + m.Length; }
+        Box.Select(at, 0); Insert((at > 0 && !char.IsWhiteSpace(t[at - 1]) ? " " : "") + s + (at < t.Length && !char.IsWhiteSpace(t[at]) ? " " : ""));
+    }
     public void Insert(string text) { Box.SelectedText = text; Box.CaretIndex = Box.SelectionStart + Box.SelectionLength; Box.Focus(); }
 
     /// <summary>Replaces places in one step that a single Ctrl+Z takes back.</summary>

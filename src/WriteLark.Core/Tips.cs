@@ -21,7 +21,7 @@ public static class Tips
                 if (words > 25 && !Has(text, Closing)) tips.Add(tone.Level >= 60 ? "缺少落款，例如 Kind regards, 加上姓名" : "可以加落款，例如 Best, 加上名字");
                 if (Has(text, @"^\s*dear (?:sir|madam)") && Has(text, @"(?:^|\n)\s*(?:yours )?sincerely")) tips.Add("Dear Sir or Madam 配 Yours faithfully；写了姓名才配 Yours sincerely");
                 if (tone.Level >= 60 && Has(text, @"^\s*(?:hi|hey)\b")) tips.Add("正文较正式，称呼宜用 Dear");
-                if (words > 40 && !text.Contains('?') && !Has(text, @"\b(?:please|could you|would you|let me know|look forward|appreciate|must|need to|have to|confirm|send (?:me|us))\b")) tips.Add("没有看到明确的请求或下一步，对方可能不知道要做什么");
+                if (words > 40 && !text.Contains('?') && !Has(text, @"\b(?:please|could you|would you|(?:ask|asking|wondering|wonder) (?:if|whether|for)|request(?:ing)?|(?:can|could|may) I|would like (?:to|you)|let me know|look forward|appreciate|must|need to|have to|confirm|send (?:me|us))\b")) tips.Add("没有看到明确的请求或下一步，对方可能不知道要做什么");
                 if (Has(text, @"\battach(?:ed|ment)\b")) tips.Add("提到了附件，发送前确认已经添加");
                 if (words > 180 && Regex.Count(text, @"\n\s*\n") < 2) tips.Add("内容较长，建议分成几个短段落");
                 break;

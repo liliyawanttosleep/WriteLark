@@ -56,6 +56,18 @@ public class RoundOneTests
         t.Filter("d", "", [Bad(17)], text); clock.Now += TimeSpan.FromSeconds(20); Assert.Equal(2, t.Filter("d", "", [Bad(17), Bad(30)], text).Show.Count);
     }
 
+    [Fact] public void Deleted_and_brought_back_is_not_deliberate()
+    {
+        var clock = new Clock(); var t = new SkipTracker(clock); var bad = new Issue(4, 8, IssueKind.Spelling, "spelling", "estimatr", [], "", "harper"); const string text = "The estimatr is good and stable.";
+        t.Filter("d", "", [bad], text); clock.Now += TimeSpan.FromSeconds(9); t.Filter("d", "", [], ""); Assert.Single(t.Filter("d", "", [bad], text).Show);
+        clock.Now += TimeSpan.FromSeconds(9); t.Filter("d", "", [], "Something else entirely.", false); Assert.Single(t.Filter("d", "", [bad], "Another estimatr of ours.", false).Show);
+    }
+    [Fact] public void Latex_settings_and_comments_are_left_alone()
+    {
+        const string s = "\\usepackage{amsmath,graphicx}\n% w/ intercept\nWe see 50\\% growht."; var p = TextTools.Protected(s);
+        Assert.Contains(p, x => x.Touches(s.IndexOf("graphicx"), s.IndexOf("graphicx") + 8)); Assert.Contains(p, x => x.Touches(s.IndexOf("w/"), s.IndexOf("w/") + 2)); Assert.DoesNotContain(p, x => x.Touches(s.IndexOf("growht"), s.IndexOf("growht") + 6));
+    }
+
     [Fact] public void The_conclusion_goes_last()
     {
         string[] p = ["Nowadays many students miss lectures.", "In conclusion, record them.", "Firstly, they help.", "However, some disagree."]; var roles = new Dictionary<int, string> { [0] = "开头", [1] = "结论", [2] = "论点", [3] = "反方" };

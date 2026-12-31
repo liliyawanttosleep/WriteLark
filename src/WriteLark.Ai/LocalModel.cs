@@ -177,7 +177,7 @@ public sealed class LocalModel : ISentenceCorrector, IAsyncDisposable
         // Grey text is a distraction unless it is likely: it ends where the whole of it would be less than about 20 % sure.
         string End() { var s = text.ToString(); if (sure >= s.Length) return s; s = s[..sure]; return s.LastIndexOf(' ') is > 0 and var cut ? s[..(cut + 1)] : ""; }
     }
-    private const double Guess = -1.7;
+    private const double Guess = -2.4;
 
     private async IAsyncEnumerable<JsonNode> StreamAsync(string path, JsonObject body, [EnumeratorCancellation] CancellationToken ct)
     {

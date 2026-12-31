@@ -28,9 +28,9 @@ public sealed class WordBook : IDisposable
         ["an"] = "一个（用在元音读音前）", ["a"] = "一个", ["the"] = "这个；那个（特指）", ["do"] = "v. 做", ["does"] = "do 的第三人称单数", ["did"] = "do 的过去式", ["to"] = "到；向；（to + 动词原形）去做", ["of"] = "prep. ……的", ["it"] = "pron. 它", ["ice cream"] = "n. 冰淇淋",
         ["go"] = "v. 去", ["eat"] = "v. 吃", ["get"] = "v. 得到；变得", ["take"] = "v. 拿；带走；花费", ["make"] = "v. 做；使", ["see"] = "v. 看见", ["come"] = "v. 来", ["say"] = "v. 说", ["tell"] = "v. 告诉", ["give"] = "v. 给", ["find"] = "v. 找到；发现", ["think"] = "v. 想；认为", ["know"] = "v. 知道", ["write"] = "v. 写",
         ["buy"] = "v. 买", ["bring"] = "v. 带来", ["teach"] = "v. 教", ["speak"] = "v. 说（语言）", ["leave"] = "v. 离开；留下", ["feel"] = "v. 感觉", ["keep"] = "v. 保持；保留", ["begin"] = "v. 开始", ["run"] = "v. 跑；经营", ["put"] = "v. 放", ["let"] = "v. 让", ["meet"] = "v. 见面；遇见", ["pay"] = "v. 付款", ["send"] = "v. 发送", ["sit"] = "v. 坐", ["stand"] = "v. 站",
-        ["understand"] = "v. 理解", ["become"] = "v. 变成", ["call"] = "v. 叫；打电话", ["try"] = "v. 尝试", ["ask"] = "v. 问；请求", ["need"] = "v. 需要", ["work"] = "v. 工作 n. 工作；作品", ["use"] = "v. 使用", ["want"] = "v. 想要", ["look"] = "v. 看", ["play"] = "v. 玩；演奏", ["move"] = "v. 移动；搬家", ["live"] = "v. 住；生活", ["believe"] = "v. 相信", ["happen"] = "v. 发生",
+        ["understand"] = "v. 理解", ["become"] = "v. 变成", ["call"] = "v. 叫；打电话", ["try"] = "v. 尝试", ["ask"] = "v. 问；请求", ["need"] = "v. 需要", ["use"] = "v. 使用", ["want"] = "v. 想要", ["look"] = "v. 看", ["play"] = "v. 玩；演奏", ["move"] = "v. 移动；搬家", ["live"] = "v. 住；生活", ["believe"] = "v. 相信", ["happen"] = "v. 发生",
         ["learn"] = "v. 学习；得知", ["borrow"] = "v. 借入", ["lend"] = "v. 借出", ["spend"] = "v. 花费", ["catch"] = "v. 抓住；赶上", ["break"] = "v. 打破", ["drink"] = "v. 喝", ["sleep"] = "v. 睡觉", ["wear"] = "v. 穿；戴", ["win"] = "v. 赢", ["fall"] = "v. 落下", ["grow"] = "v. 生长；增长", ["choose"] = "v. 选择", ["drive"] = "v. 开车", ["help"] = "v./n. 帮助", ["like"] = "v. 喜欢 prep. 像", ["people"] = "n. 人们（复数）",
-        ["a lot"] = "很多；非常", ["a lot of"] = "许多", ["as well"] = "也", ["in fact"] = "事实上", ["in case"] = "以防", ["at least"] = "至少", ["each other"] = "互相", ["no one"] = "没有人", ["until"] = "conj./prep. 直到",
+        ["well"] = "adv. 好；很好地", ["work"] = "v. 工作 n. 工作；作品", ["cat"] = "n. 猫", ["photo"] = "n. 照片", ["save"] = "v. 节省；保存；救", ["a lot"] = "很多；非常", ["a lot of"] = "许多", ["as well"] = "也", ["in fact"] = "事实上", ["in case"] = "以防", ["at least"] = "至少", ["each other"] = "互相", ["no one"] = "没有人", ["until"] = "conj./prep. 直到",
         ["bored"] = "a. 感到无聊的", ["boring"] = "a. 令人无聊的", ["excited"] = "a. 感到兴奋的", ["exciting"] = "a. 令人兴奋的", ["piece"] = "n. 块；片；件",
     };
     private static readonly HashSet<string> NoGloss = new(StringComparer.OrdinalIgnoreCase)
@@ -79,6 +79,13 @@ public sealed class WordBook : IDisposable
         return Find(root) is { } e && Regex.Match(e.Zh, @"(?:^|\s)(v[ti]?\..*)$", RegexOptions.Singleline) is { Success: true } m ? Short(m.Groups[1].Value) : Gloss(text);
     }
 
+    /// <summary>"cats": the animal, not the rare verb.</summary>
+    public string NounGloss(string text)
+    {
+        var word = text.Trim().TrimEnd('.', ',', ';', ':', '!', '?'); if (word.Contains(' ')) return Gloss(text); var root = BaseOf(word);
+        var zh = Better.GetValueOrDefault(root) ?? Find(root)?.Zh; return zh is not null && Regex.Match(zh, @"(?:^|\s)(n\..*?)(?=\s(?:v[ti]?|a|adj|ad|adv|prep|pron)\.|$)", RegexOptions.Singleline) is { Success: true } m ? Short(m.Groups[1].Value) : Gloss(text);
+    }
+
     public string Gloss(string text)
     {
         var word = text.Trim().TrimEnd('.', ',', ';', ':', '!', '?');
@@ -87,6 +94,8 @@ public sealed class WordBook : IDisposable
         if (word.EndsWith("ing", StringComparison.OrdinalIgnoreCase) && Find(word) is { Lemma.Length: > 0 } f && Find(f.Lemma) is { } root && root.Is('v') && root.Forms.GetValueOrDefault('i') == f.Word) return Better.GetValueOrDefault(f.Lemma) ?? Short(root.Zh);
         if (word.EndsWith("ed", StringComparison.OrdinalIgnoreCase) && Find(word) is { Lemma.Length: > 0 } past && Find(past.Lemma) is { } does && does.Is('v') && (does.Forms.GetValueOrDefault('p') == past.Word || does.Forms.GetValueOrDefault('d') == past.Word)
             && Regex.Match(does.Zh, @"(?:^|\s)(v[ti]?\..*)$", RegexOptions.Singleline) is { Success: true } verb) return Better.GetValueOrDefault(past.Lemma) ?? Short(verb.Groups[1].Value);       // designed: the verb, not "a design"
+        // went: "to go"
+        if (Find(word) is { Lemma.Length: > 0 } w && Find(w.Lemma) is { } v && v.Is('v') && v.Forms.GetValueOrDefault('p') == w.Word && Better.GetValueOrDefault(w.Lemma) is { } known) return known;
         return Short(Meaning(word));
     }
 

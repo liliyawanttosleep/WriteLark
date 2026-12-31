@@ -26,7 +26,7 @@ public sealed class Api(Engine engine, Action showApp)
                 if (!engine.Active(context)) return new { off = true, state = State(context) };
                 var r = await engine.CheckAsync(Text("text"), context, (bool?)m["deep"] == true, ct).ConfigureAwait(false);
                 return new { r.Issues, r.Tone, toneName = Modes.NameOf(r.Tone.Mode), r.Tips, r.Skipped, deepReady = r.DeepAvailable, r.More, state = State(context) };
-            case "complete": return new { text = await engine.CompleteAsync(Text("before"), context, ct).ConfigureAwait(false) };
+            case "complete": var more = await engine.CompleteAsync(Text("before"), context, ct).ConfigureAwait(false); return new { text = more, loading = more.Length == 0 && engine.CompletionLater };
             case "rewrite":
                 var text = Text("text");
                 return await engine.Assistant.RewriteAsync(UserAction.FromClick("rewrite"), text, Text("goal"), engine.ToneFor(text, context), null, ct, context.DocId).ConfigureAwait(false);

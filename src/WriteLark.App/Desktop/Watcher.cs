@@ -113,7 +113,7 @@ public sealed class Watcher : IDisposable
                 var done = await Ask(() =>
                 {
                     if (ct.IsCancellationRequested || _snap?.Text != s.Text) return true;
-                    _issues = !r.More && (deep || !r.DeepAvailable) ? [.. r.Issues] : [.. r.Issues, .. _issues.Where(o => o.Source == "model" && o.End <= s.Text.Length && s.Text.Substring(o.Start, o.Length) == o.Original && !r.Issues.Any(o.Overlaps))];
+                    _issues = !r.More && (deep || !r.DeepAvailable) ? [.. r.Issues] : Edits.Keep(r.Issues, _issues, s.Text);
                     _result = r; _placed = false;
                     // The thorough look may know a better first choice for the card that is open.
                     if (_ui.CardIssue is { } shown && _issues.FirstOrDefault(i => i.Start == shown.Start && i.Original == shown.Original) is { Fixes.Count: > 0 } better && (shown.Fixes.Count == 0 || better.Fixes[0] != shown.Fixes[0])) { PlaceAll(); var k = _places.FindIndex(p => p.Issue.Start == better.Start); if (k >= 0) Open(k); }

@@ -38,6 +38,9 @@ try {
   await test('sent messages: a spelling that was left stays unmarked', 'fields.html', async p => {
     await p.clickOn('#area'); await p.type('tom said he forgor again'); await sleep(3600); assert.ok((await p.drawn()).some(e => e.tag === 'i')); await p.eval(`(() => { const e = document.getElementById('area'); e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); })()`); await p.type('lol i forgor too'); await sleep(2200); assert.equal((await p.drawn()).filter(e => e.tag === 'i').length, 0);
   });
+  await test('empty reply box: a suggestion goes in', 'mail.html', async p => {
+    await p.eval(`(() => { const e = document.getElementById('body'); e.innerHTML = '<div><br></div>'; })()`); await p.clickOn('#body'); await sleep(900); await p.click('badge'); await p.wait('panel'); await p.click('button', '接下来写什么'); await p.wait('idea', '', 20000); await p.click('main', '插入'); await sleep(500); const t = (await value(p, 'body')).trim(); assert.ok(t.length > 10, t);
+  });
   await test('secret and search boxes are left alone', 'fields.html', async p => {
     b.sent.length = 0; for (const id of ['password', 'card', 'mail', 'q', 'code']) { await p.clickOn('#' + id); await p.type('He go home yesterdy'); } await sleep(700); assert.equal(b.sent.filter(m => m.type === 'check').length, 0);
   });
@@ -49,7 +52,7 @@ try {
   });
   await test('grey completion: Tab accepts, Esc refuses, Tab stays normal otherwise', 'mail.html', async p => {
     await p.clickOn('#body'); await p.type('Dear Mr. Reed,\nThank you for your message about the invoice. If you have any questions, please do not'); await p.wait('ghost', '', 8000); const g = (await p.find('ghost')).text; await p.shot(path.join(shots, 'ghost.png')); await p.key('Tab'); await until('accepted', async () => (await value(p, 'body')).includes(g.trim().slice(0, 12))); console.log('      续写:', JSON.stringify(g)); assert.equal(await p.eval('document.activeElement.id'), 'body');
-    await p.type(' us at any time. We look forward to'); await p.wait('ghost', '', 8000); await p.key('Escape'); await p.gone('ghost'); await p.key('Tab'); await sleep(100); assert.notEqual(await p.eval('document.activeElement.id'), 'body');
+    await p.type('\nWe look forward to hearing'); await p.wait('ghost', '', 8000); await p.key('Escape'); await p.gone('ghost'); await p.key('Tab'); await sleep(100); assert.notEqual(await p.eval('document.activeElement.id'), 'body');
   });
   await test('scene from the page, rewrite with differences, next ideas', 'mail.html', async p => {
     await p.clickOn('#body'); await p.type('Hi Daniel,\nsorry we forget to pay, will do it soon. The adress is correct.'); await sleep(1400); await p.click('badge'); await p.wait('option', '自动：'); console.log('      场景:', (await p.find('option', '自动：')).text); await p.click('button', '更正式'); await p.wait('diff', '', 20000); await p.shot(path.join(shots, 'rewrite.png')); await p.click('main', '应用'); await until('applied', async () => !(await value(p, 'body')).includes('adress')); console.log('      改写:', JSON.stringify(await value(p, 'body')));

@@ -96,7 +96,15 @@ public static partial class Edits
     private static readonly HashSet<string> Aux = [.. "do does did have has had will would can could should".Split(' ')];
 
     /// <summary>Kind, rule id and a one-line Chinese reason for a correction made by a model.</summary>
-    public static bool IsVerbRule(string rule) => rule is "agreement" or "tense" or "verb-form";
+    /// <summary>The quick look must not replace what the thorough one knows: "eated" was "ate" and does not become "eater" for a second.</summary>
+    public static List<Issue> Keep(IReadOnlyList<Issue> quick, IReadOnlyList<Issue> known, string text)
+    {
+        var old = known.Where(o => o.End <= text.Length && text.Substring(o.Start, o.Length) == o.Original).ToList();
+        var stay = old.Where(o => o.Source == "model" && !quick.Any(q => q.Source == "rules" && o.Overlaps(q)) || quick.Any(q => q.Start == o.Start && q.Original == o.Original)).ToList();
+        return [.. stay, .. quick.Where(q => !stay.Any(q.Overlaps))];
+    }
+
+    public static bool IsVerbRule(string rule) => rule is "he-verb" or "agreement" or "tense" or "verb-form";
 
     public static (IssueKind Kind, string Rule, string Why) Explain(string old, string neu, WordBook book)
     {
@@ -116,7 +124,8 @@ public static partial class Edits
         if (gone.Count == 1 && came.Count == 1 && gone[0] is "have" or "has" && came[0] is "am" or "is" or "are") return (IssueKind.Grammar, "word-choice", "说年龄、身份、状态用 be 动词，不用 have");
         if (gone.Contains("would") && came.Contains("had")) return (IssueKind.Grammar, "conditional", "if 从句里不用 would：说没有发生的事用 had + 过去分词");
         if (gone.Count == 1 && came.Count == 1 && came[0] == "which" && gone[0] is "this" or "it" or "that") return (IssueKind.Grammar, "run-on", "两个句子不能只用逗号连接，这里用 which 引出后半句");
-        if (gone.Count == 1 && came.Count == 1 && gone[0].EndsWith("ed") && came[0].Length > 1 && gone[0][0] == came[0][0] && book.BaseOf(came[0]) is var irregular && irregular != came[0] && (gone[0] == irregular + "ed" || gone[0] == irregular + "d")) return (IssueKind.Grammar, "tense", $"不规则动词：{irregular} 的过去式 / 过去分词是 {came[0]}");
+        if (gone.Count == 1 && came.Count == 1 && gone[0].EndsWith("ed") && came[0].Length > 1 && book.BaseOf(came[0]) is var irregular && irregular != came[0] && (gone[0] == irregular + "ed" || gone[0] == irregular + "d")) return (IssueKind.Grammar, "tense", $"不规则动词：{irregular} 的过去式 / 过去分词是 {came[0]}");
+        if (gone.Count == 1 && came.Count == 1 && Regex.IsMatch(came[0], @"^\w+['’](?:m|s|re)$") && came[0].Split('\'', '’')[0] == gone[0]) return (IssueKind.Grammar, "missing", $"缺少 be 动词：{came[0]} = {gone[0]} {(came[0].EndsWith('m') ? "am" : came[0].EndsWith("re", StringComparison.Ordinal) ? "are" : "is")}");
         if (gone.Count == 1 && gone[0] == "peoples" && came.Count <= 1) return (IssueKind.Grammar, "number", "people 本身就是复数，不加 -s");
         if (gone.Count + came.Count > 0 && gone.Concat(came).All(Articles.Contains))
             return (IssueKind.Grammar, "article", came.Count == 0 ? "这里不需要冠词" : gone.Count > 0 ? came[0] == "the" ? "这里是特指或固定说法，用 the" : gone[0] == "the" ? "这里不是特指，用 " + came[0] : "看读音选 a / an：元音开头的读音前用 an（an hour），否则用 a（a useful book）" : came[0] == "the" ? "特指的事物前加 the" : "可数名词单数前要加冠词 a / an");
@@ -129,10 +138,12 @@ public static partial class Edits
             if (Be.Contains(o) && Be.Contains(n)) return (IssueKind.Grammar, "agreement", n is "was" or "were" && o is "is" or "are" or "am" ? "时态：这里说的是过去的事" : "be 动词要和主语的单复数一致");
             string lo = book.BaseOf(o), ln = book.BaseOf(n);
             if (eo is null && !o.Contains('\'')) return (IssueKind.Spelling, "spelling", "拼写错误");
+            if (lo != ln && eo?.Forms.GetValueOrDefault('3') == n && eo.Is('v')) return (IssueKind.Grammar, "agreement", "主语是第三人称单数，动词要加 -s / -es");        // live -> lives, not the plural of life
             if (lo == ln || lo == n || ln == o)
             {
                 var root = book.Find(lo == n ? n : ln); char kind = ' ';
                 if (root is not null) foreach (var (k, f) in root.Forms) if (f == n && k is '3' or 's' or 'p' or 'd' or 'i' or 'r' or 't') { if (f == n) { kind = k; if (k != 's' || root.Is('n') && !root.Is('v')) break; } }
+                if (n == root?.Word.ToLowerInvariant() && root.Forms.GetValueOrDefault('p') == o && root.Forms.GetValueOrDefault('d') == n) return (IssueKind.Grammar, "tense", "be / have 后面用过去分词；这个词的过去分词和原形相同");      // were ran -> were run
                 if (n == root?.Word.ToLowerInvariant())
                     return root.Forms.GetValueOrDefault('s') == o && root.Is('n') && !root.Is('v') ? (IssueKind.Grammar, "number", "这里用名词单数") : (IssueKind.Grammar, "verb-form", "动词用原形：主语是 I / you / we / they 或复数，或者前面有助动词、to");
                 if (kind is '3' or 's' && en is not null && en.Is('n') != en.Is('v')) kind = en.Is('n') ? 's' : '3';

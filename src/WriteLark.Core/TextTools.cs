@@ -20,7 +20,13 @@ public static partial class TextTools
     private static partial Regex Abbreviation();
 
     /// <summary>LaTeX, code, addresses, mentions and citations: never flagged and never allowed to change in a rewrite.</summary>
-    public static List<Span> Protected(string text) => ProtectedPattern().Matches(text).Select(m => new Span(m.Index, m.Length)).ToList();
+    public static List<Span> Protected(string text)
+    {
+        var list = ProtectedPattern().Matches(text).Select(m => new Span(m.Index, m.Length)).ToList(); if (!text.Contains('\\')) return list;
+        list.AddRange(LatexOnly().Matches(text).Select(m => new Span(m.Index, m.Length))); return list;
+    }
+    // Package names, settings and comments of a LaTeX file; "50\%" is no comment.
+    [GeneratedRegex(@"\\(?:documentclass|usepackage|RequirePackage|bibliographystyle|pagestyle|thispagestyle|newcommand|renewcommand|providecommand|DeclareMathOperator|newtheorem|theoremstyle|hypersetup|geometry|setlength|addtolength|setcounter|graphicspath|lstset|sisetup|usetikzlibrary|vspace|hspace|color|textcolor|pageref|cref|Cref|nocite|citeauthor|citeyear|parencite|textcite|footcite|href|includepdf|lstinputlisting|affiliation|email|orcid)\*?(?:\[[^\]\n]*\]|\{(?:[^{}]|\{[^{}]*\})*\})*|(?<!\\)%[^\n]*")] private static partial Regex LatexOnly();
 
     /// <summary>What a rewrite must still contain: the protected parts and every number.</summary>
     public static List<string> MustKeep(string text)
@@ -35,6 +41,16 @@ public static partial class TextTools
     private static partial Regex NumberWord();
 
     private static readonly string[] Small = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+
+    /// <summary>"3" that the model wrote as "three" is written as before.</summary>
+    public static string KeepDigits(string before, string after)
+    {
+        for (var n = 1; n < Small.Length; n++)
+            if (Regex.IsMatch(before, $@"(?<![\w.,:/-]){n}(?![\w:/-]|[.,]\d)") && !Regex.IsMatch(after, $@"\b{n}\b") && !Regex.IsMatch(before, $@"\b{Small[n]}\b", RegexOptions.IgnoreCase)) after = Regex.Replace(after, $@"\b{Small[n]}\b", n.ToString(), RegexOptions.IgnoreCase);
+        // "3 March" is as good as "March 3".
+        foreach (Match m in Regex.Matches(before, @"\b(\d{1,2}(?:st|nd|rd|th)?) (January|February|March|April|May|June|July|August|September|October|November|December)\b")) after = Regex.Replace(after, $@"\b{m.Groups[2].Value} {m.Groups[1].Value}\b", m.Value);
+        return after;
+    }
 
     /// <summary>Items of the original that a rewrite lost or changed.</summary>
     public static List<string> Lost(string before, string after)
@@ -69,6 +85,13 @@ public static partial class TextTools
     private static partial Regex Hedge();
 
     /// <summary>Words that make a statement stronger and were not there before, and hedges that disappeared.</summary>
+    /// <summary>"Seems to reject" that became "exhibits", or "comes from" that became "may come from".</summary>
+    public static (bool Less, string More) HedgeChange(string before, string after)
+    {
+        var a = Soft().Count(before); var b = Soft().Count(after); return (b < a, b > a ? string.Join("、", Soft().Matches(after).Select(m => m.Value.ToLowerInvariant()).Except(Soft().Matches(before).Select(m => m.Value.ToLowerInvariant())).Take(3)) : "");
+    }
+    [GeneratedRegex(@"\b(?:may|might|could|seems?|seemed|appears?|appeared|perhaps|maybe|probably|possibly|likely|suggests?|suggested|tends? to|tended to|potentially|presumably|apparently|I (?:think|guess|believe))\b", RegexOptions.IgnoreCase)] private static partial Regex Soft();
+
     public static (List<string> Stronger, bool HedgeLost) Shifted(string before, string after)
     {
         static string Key(string w) => w.ToLowerInvariant()[..Math.Min(w.Length, 6)];

@@ -4,7 +4,7 @@ using WriteLark.Contracts;
 namespace WriteLark.Core;
 
 /// <summary>What the formality slider switches on and off. Purple underlines; never needs a model.</summary>
-public sealed class StyleRules
+public sealed partial class StyleRules
 {
     private sealed record Rule(string Id, Regex Pattern, int From, int To, bool AcademicOnly, Func<Match, string[]> Fix, string Why);
     private readonly List<Rule> _rules = [];
@@ -20,7 +20,8 @@ public sealed class StyleRules
         Words(45, "slang", "聊天用语，正式文字里删去", ("lol", ""), ("omg", ""), ("lmao", ""));
         Words(65, "informal", "偏口语，正式文体可换用", ("kids", "children"), ("guys", "everyone"), ("get in touch", "contact"), ("a bunch of", "several"), ("tons of", "many"), ("lots of", "many|a large number of"), ("ASAP", "as soon as possible"),
             ("figure out", "determine|resolve"), ("find out", "determine|learn"), ("deal with", "address|handle"), ("sort out", "resolve"), ("super", "very|highly"), ("totally", "completely"), ("awesome", "excellent"), ("okay", "acceptable"), ("thanks", "thank you"), ("pretty good", "fairly good"), ("pretty bad", "rather poor"), ("really big", "very large|major"), ("a lot of", "many|much"), ("a lot", "considerably|greatly"));
-        Words(72, "academic-word", "学术写作宜用更准确的词", true, ("a lot of", "many|much|a considerable amount of"), ("look at", "examine|investigate"), ("looked at", "examined|investigated"), ("show up", "appear"), ("big", "large|substantial"), ("bad", "poor|adverse"),
+        Add("academic-word", @"\b(?:a lot|lots) of(?=\s+(?<n>[a-z]+)(?:\s+(?<m>[a-z]+))?)", 72, 101, true, m => Plural(m.Groups["n"].Value) || Plural(m.Groups["m"].Value) && !Mass().IsMatch(m.Groups["n"].Value) ? ["many", "numerous"] : ["considerable", "a great deal of"], "学术写作宜用更准确的词");
+        Words(72, "academic-word", "学术写作宜用更准确的词", true, ("look at", "examine|investigate"), ("looked at", "examined|investigated"), ("show up", "appear"), ("big", "large|substantial"), ("bad", "poor|adverse"),
             ("get", "obtain"), ("gets", "obtains"), ("got", "obtained"), ("really", ""), ("very", ""), ("things", "factors|aspects"), ("stuff", "material"), ("nowadays", "currently"), ("besides", "in addition"), ("more and more", "increasingly"));
         Words(55, "overclaim", "断言过强，学术写作宜留余地", true, ("prove that", "show that|suggest that"), ("proves that", "shows that|suggests that"), ("proved that", "showed that|suggested that"), ("clearly demonstrates that", "suggests that|indicates that"), ("clearly demonstrate that", "suggest that|indicate that"), ("clearly shows that", "indicates that"), ("clearly show that", "indicate that"), ("it is obvious that", "the results suggest that"), ("we are the first to", "to our knowledge, we are the first to"), ("obviously", ""), ("undoubtedly", ""), ("of course", ""),
             ("perfectly", "well"), ("always", "typically|generally"), ("never", "rarely"), ("everyone knows that", "it is widely accepted that"));
@@ -46,9 +47,20 @@ public sealed class StyleRules
     private void Add(string id, string pattern, int from, int to, bool academic, Func<Match, string[]> fix, string why, bool ignoreCase = true) =>
         _rules.Add(new Rule(id, new Regex(pattern, (ignoreCase ? RegexOptions.IgnoreCase : 0) | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200)), from, to, academic, fix, why));
 
+    private static bool Plural(string w) => w is "people" or "children" or "men" or "women" or "students" || w.Length > 3 && w[^1] == 's' && !w.EndsWith("ss", StringComparison.Ordinal) && !w.EndsWith("us", StringComparison.Ordinal) && !w.EndsWith("is", StringComparison.Ordinal) && w is not ("news" or "physics" or "mathematics" or "economics" or "always");
+    [GeneratedRegex(@"^(?:time|money|work|information|research|energy|effort|water|knowledge|attention|evidence|data|progress|space|experience|advice|help|noise|pressure|stress|traffic|homework)$")] private static partial Regex Mass();
+
     private static readonly StyleRules One = new();
     /// <summary>Contractions written out, for rewrites that must be formal. Quotations stay.</summary>
     public static string Expand(string text) => Edits.Apply(text, One.Check(text, new Tone(WritingMode.Business, 61)).Where(i => i.Rule == "contraction" && i.Fixes.Count > 0).Select(i => new Edit(i.Start, i.Length, i.Original, i.Fixes[0].Text)));
+
+    /// <summary>The first offer of every hint about too casual words.</summary>
+    public static string Raise(string text, Tone tone)
+    {
+        var last = -1; var edits = new List<Edit>();
+        foreach (var i in One.Check(text, tone).Where(i => i.Fixes.Count > 0 && i.Rule is "contraction" or "academic-word" or "casual-word" or "informal").OrderBy(i => i.Start)) if (i.Start >= last) { edits.Add(new Edit(i.Start, i.Length, i.Original, i.Fixes[0].Text)); last = i.End; }
+        return Edits.Apply(text, edits);
+    }
 
     public List<Issue> Check(string text, Tone tone)
     {
@@ -63,6 +75,9 @@ public sealed class StyleRules
                 var old = text.Substring(start, length);
                 if (r.Id == "overclaim" && old.StartsWith("prove", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(text[Math.Max(0, start - 400)..Math.Min(text.Length, start + length + 200)], @"\b(?:lemma|theorem|proposition|corollary|proof|estimator|bound|rate|converges?|inequality|minimax|asymptotic\w*|assumptions?)\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(text[start..Math.Min(text.Length, start + length + 160)], @"\bcaus\w+", RegexOptions.IgnoreCase)) continue;      // mathematics does prove
                 if (r.Id is "academic-word" && old.Equals("get", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(text[(start + length)..], @"^\s+(?:up|to|rid|used|along|back)\b")) continue;
+                if (old.StartsWith("get", StringComparison.OrdinalIgnoreCase) || old.Equals("got", StringComparison.OrdinalIgnoreCase)) if (Regex.IsMatch(text[(start + length)..], @"^\s+(?:up|to|rid|used|along|back|better|worse|\w+ed)\b")) continue;
+                // "It is not always better" already leaves room.
+                if (r.Id == "overclaim" && Regex.IsMatch(text[..start], @"(?:\b(?:not|cannot|no|nor|without|hardly)\b|n['’]t\b)[^.!?;\n]*$", RegexOptions.IgnoreCase)) continue;
                 var fixes = r.Fix(m).Select(f =>
                 {
                     if (f.Length > 0) return new Fix(TextTools.MatchCase(old.Length > 1 && old.All(c => !char.IsLower(c)) ? "x" : old, f));

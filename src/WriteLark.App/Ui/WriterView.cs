@@ -134,7 +134,7 @@ public sealed class WriterView : Grid
         {
             var ideas = await Task.Run(() => _engine.Assistant.NextAsync(click, text, "", tone, ct), ct); if (ct.IsCancellationRequested) return;
             _side.Children.Clear(); _side.Children.Add(Make.Label("接下来可以写", 15, Make.Text1, true).Gap(bottom: 8));
-            foreach (var i in ideas) _side.Children.Add(Make.Card(Make.Stack(Make.Label(i.Text), Make.Label(i.Zh, 12, Make.Text2).Gap(top: 3), Make.Act("插入", () => { Editor.Insert((text.Length > 0 && !char.IsWhiteSpace(text[^1]) ? " " : "") + i.Text); Back(); }).Gap(top: 8)), 10).Gap(bottom: 6));
+            foreach (var i in ideas) _side.Children.Add(Make.Card(Make.Stack(Make.Label(i.Text), Make.Label(i.Zh, 12, Make.Text2).Gap(top: 3), Make.Act("插入", () => { Editor.InsertSentence(i.Text); Back(); }).Gap(top: 8)), 10).Gap(bottom: 6));
             if (ideas.Count == 0) _side.Children.Add(Make.Label("没有想到合适的句子，多写几句再试。", 14, Make.Text2));
             _side.Children.Add(Make.Act("返回", Back).Gap(top: 6));
         });
@@ -174,7 +174,7 @@ public sealed class WriterView : Grid
             Wpf.Ui.Controls.Button view = null!; view = Make.Act("只看改后的文字", () => { clean = !clean; view.Content = clean ? "显示修改之处" : "只看改后的文字"; Draw(); }); _side.Children.Add(view.Gap(bottom: 4));
             _side.Children.Add(Make.Card(body, 12));
         }
-        else { _side.Children.Add(Make.Label(r is null && notes is not null ? "" : "这段文字已经符合要求，没有需要改的地方。", 14)); _side.Children.Add(Make.Act("返回", Back).Gap(top: 8)); }
+        else { _side.Children.Add(Make.Label(r is null && notes is not null ? "" : Editor.Issues.Count > 0 ? $"整体不用重写，还有 {Editor.Issues.Count} 处提示可以逐条处理，点“返回”查看。" : "这段文字已经符合要求，没有需要改的地方。", 14)); _side.Children.Add(Make.Act("返回", Back).Gap(top: 8)); }
     }
 }
 

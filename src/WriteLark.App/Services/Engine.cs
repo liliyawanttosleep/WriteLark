@@ -82,10 +82,13 @@ public sealed class Engine : IAsyncDisposable
         finally { _running.TryRemove(new KeyValuePair<string, CancellationTokenSource>(key, stop)); }
     }
 
+    /// <summary>The model is still being loaded: ask again in a moment.</summary>
+    public bool CompletionLater => Settings.Current.Completion && Local.Installed && Local.State is (LocalState.Off or LocalState.Loading);
+
     public async Task<string> CompleteAsync(string before, FieldContext c, CancellationToken ct)
     {
         if (!Settings.Current.Completion || !Active(c)) return "";
-        Local.Wake();
+        Local.Wake(); for (var n = 0; n < 40 && CompletionLater; n++) await Task.Delay(200, ct).ConfigureAwait(false);       // loading after a start or a long pause
         return await Assistant.CompleteAsync(before, c.Nearby, ToneFor(before, c), ct).ConfigureAwait(false);
     }
 

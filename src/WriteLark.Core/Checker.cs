@@ -26,6 +26,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
     private readonly StyleRules _style = new();
     private readonly ConcurrentDictionary<string, List<Issue>> _paragraphs = new(), _sentences = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _read = new();          // what the model made of each sentence
+    private readonly ConcurrentDictionary<string, bool> _refused = new();       // the model rewrote these instead of correcting them: its silence means nothing
     private readonly SemaphoreSlim _parallel = new(2);
 
     /// <summary>The user's own words; replaced as a whole when the settings change.</summary>
@@ -55,7 +56,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         var hidden = TextTools.Protected(text);
         issues = issues.Where(i => !hidden.Any(h => h.Touches(i.Start, Math.Max(i.End, i.Start + 1))) && Wanted(text, i, tone)).ToList();
         issues = Merge(issues);
-        var (show, skipped) = skips.Filter(context.DocId, context.Scope, issues, text);
+        var (show, skipped) = skips.Filter(context.DocId, context.Scope, issues, text, tone.Mode is not (WritingMode.Academic or WritingMode.Essay or WritingMode.Business or WritingMode.Job), tone.Mode is WritingMode.Chat or WritingMode.Social);
         return new CheckResult(show, tone, Tips.For(text, tone, context), skipped, DeepReady, more);
     }
 
@@ -185,7 +186,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
             if (after is not null) for (var x = 0; x < result.Count; x++)
                 if (result[x] is { Source: "harper", Kind: IssueKind.Spelling } u && !u.Fixes.Take(1).Any(f => Swapped(f.Text, u.Original)) && u.Start >= s.Start && u.End <= s.End && Regex.IsMatch(after, $@"(?<!\w){Regex.Escape(u.Original)}(?!\w)")) result[x] = u with { Unsure = true };
             // Where the model read the sentence and saw nothing wrong, Harper's grammar guesses are dropped.
-            result.RemoveAll(x => x.Source == "harper" && x.Kind != IssueKind.Spelling && x.Start >= s.Start && x.End <= s.End && x.Rule is not ("repeat" or "capital"));
+            if (!_refused.ContainsKey(text.Substring(s.Start, s.Length))) result.RemoveAll(x => x.Source == "harper" && x.Kind != IssueKind.Spelling && x.Start >= s.Start && x.End <= s.End && x.Rule is not ("repeat" or "capital"));
         }
         return (result, left);
     }
@@ -242,7 +243,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
     {
         if (_sentences.TryGetValue(sentence, out var known)) return known;
         if (await corrector!.CorrectAsync(sentence, ct).ConfigureAwait(false) is not { } better) return null;
-        if (_sentences.Count > 5000) { _sentences.Clear(); _read.Clear(); }
+        if (_sentences.Count > 5000) { _refused.Clear(); _sentences.Clear(); _read.Clear(); }
         _read[sentence] = better; var issues = FromModel(sentence, better);
         // The model copies some longer sentences with their mistakes. Read again with other words; only plain grammar counts.
         if (issues.Count == 0 && sentence.Count(c => c == ' ') >= 6 && await corrector.RecheckAsync(sentence, ct).ConfigureAwait(false) is { } again)
@@ -254,24 +255,35 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
     internal List<Issue> FromModel(string before, string after, bool past = false)
     {
         after = after.Trim();
-        if (after.Length == 0 || after == before || after.Contains('\n') || TextTools.Lost(before, after).Count > 0) return [];
+        after = TextTools.KeepDigits(before, after); if (after == before) return [];
+        if (after.Length == 0 || after.Contains('\n') || TextTools.Lost(before, after).Count > 0) { _refused[before] = true; return []; }
         // Typographic differences are not mistakes.
         if (!before.Contains('’')) after = after.Replace('’', '\''); else after = Regex.Replace(after, @"(?<=\w)'(?=\w)", "’");
         if (!before.Contains('“')) after = after.Replace('“', '"').Replace('”', '"');
         if (!before.Contains('—')) after = after.Replace("—", "-");
-        var edits = Edits.Diff(before, after); Join(before, edits); var words = Math.Max(1, before.Count(char.IsWhiteSpace) + 1);
-        if (edits.Sum(e => e.Old.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length) > Math.Max(4, words * 0.6)) return [];
+        var edits = Edits.Diff(before, after); Join(before, edits);
+        // "time that is not spent" may be shortened, but is no mistake.
+        edits.RemoveAll(e => Regex.IsMatch(e.Old, @"\b(?:that|which|who)\s+(?:is|are|was|were)\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(e.Text, @"\b(?:that|which|who|is|are|was|were)\b", RegexOptions.IgnoreCase)); var words = Math.Max(1, before.Count(char.IsWhiteSpace) + 1);
+        if (edits.Sum(e => e.Old.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length) > Math.Max(4, words * 0.6)) { _refused[before] = true; return []; }
         var list = new List<Issue>();
         foreach (var e in edits)
         {
-            if (e.Old == e.Text || SameWord(e.Old, e.Text) || (e.Old + e.Text).Any(TextTools.IsCjk)) continue;
+            if (e.Old == e.Text || SameWord(e.Old, e.Text)) continue;
+            if ((e.Old + e.Text).Any(TextTools.IsCjk))
+            {   // A Chinese word in an English sentence: the English one is offered, for a click only.
+                var zh = e.Old.Trim(); if (zh.Length is > 0 and <= 6 && zh.All(TextTools.IsCjk) && e.Text.Trim() is { Length: > 1 } en && !en.Any(TextTools.IsCjk) && en.Count(c => c == ' ') < 3) list.Add(new Issue(e.Start + e.Old.IndexOf(zh, StringComparison.Ordinal), zh.Length, IssueKind.Style, "chinese-word", zh, [new Fix(en, zh)], "可以换成英文", "model", true));
+                continue;
+            }
             if (e.Start + e.Length == before.Length && e.Text.TrimEnd('.', '!') == e.Old.TrimEnd('.', '!')) continue;     // a missing full stop while typing
             if (IsParallel(before, e) || e.Start > 0 && e.Old.Length > 1 && char.IsLower(e.Old[0]) && e.Text.Equals(e.Old, StringComparison.OrdinalIgnoreCase) && Small().IsMatch(e.Old)) continue;       // "B.Eng. in ..."
             if (IsName(before, e) || IsTaste(before, e) || !past && IsOnlyTense(before, e)) continue;
             var (kind, rule, why) = Edits.Explain(e.Old, e.Text, book); var fix = e.Text;
             if (fix.Trim().Length == 0 && e.Old.Trim() is { Length: > 0 } twice && Regex.IsMatch(before, $@"\b{Regex.Escape(twice)}\s+{Regex.Escape(twice)}\b", RegexOptions.IgnoreCase)) (rule, why) = ("repeat", "单词重复了");
+            // "It save a lot": what follows shows that it is the verb.
+            if (why.StartsWith("加 -s：动词", StringComparison.Ordinal) && Regex.IsMatch(before[..e.Start], @"\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten|many|some|several|few|these|those|all|both|of|lot of|other)\s+(?:[a-z]+\s+)?$", RegexOptions.IgnoreCase)) (rule, why) = ("number", "这里用名词复数");
+            if (why.StartsWith("加 -s：动词", StringComparison.Ordinal) && Regex.IsMatch(before[(e.Start + e.Length)..], @"^\s+(?:the|a|an|my|your|his|her|its|our|their|me|us|him|them|it|this|that|these|those|to|people)\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(before[..e.Start], @"\b(?:the|a|an|of|these|those|many|some|two|three|my|your|our|their)\s+$", RegexOptions.IgnoreCase)) (rule, why) = ("agreement", "主语是第三人称单数，动词要加 -s / -es");
             if (kind == IssueKind.Spelling && !e.Old.Contains(' ') && fix.Length > 1 && fix[^1] is ',' or '.' or '!' && char.IsLetterOrDigit(e.Old[^1])) fix = fix.TrimEnd(',', '.', '!');      // "K-pop,": the word, not the mark after it
-            list.Add(new Issue(e.Start, e.Length, kind, rule, e.Old, [new Fix(fix, book.Gloss(fix, Edits.IsVerbRule(rule)))], why, "model"));
+            list.Add(new Issue(e.Start, e.Length, kind, rule, e.Old, [new Fix(fix, rule == "punctuation" ? "" : rule == "number" ? book.NounGloss(fix) : book.Gloss(fix, Edits.IsVerbRule(rule)))], why, "model"));
         }
         return list;
     }

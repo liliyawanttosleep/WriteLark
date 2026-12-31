@@ -96,7 +96,7 @@
       if (T.isInput(field) || !/overleaf\./.test(location.hostname)) if (field.spellcheck) field.spellcheck = false;      // otherwise two red lines under each word; put back in detach
       const d = r.data, more = d.more, keep = more || d.deepReady && turn === 0;
       // The quick look must not make findings of the thorough one flicker.
-      issues = keep ? [...d.issues, ...issues.filter(o => o.source === 'model' && text.substr(o.start, o.length) === o.original && !d.issues.some(n => n.start < o.start + o.length && o.start < n.start + n.length || n.start === o.start))].sort((x, y) => x.start - y.start) : d.issues;
+      issues = keep ? keepKnown(d.issues, text).sort((x, y) => x.start - y.start) : d.issues;
       result = d; if (open && !card.hidden) { const i = issues.find(i => i.start === open.start && i.original === open.original); if (i && i.fixes[0]?.text !== open.fixes[0]?.text) { paint(); openCard(i, byKey); } } draw(); showBadge(); if (working && shown && T.read(field).text.substr(shown.start, shown.text.length) !== shown.text) working = false; if (!panel.hidden && !working) listIssues();
       if (!d.more && (turn > 0 || !d.deepReady)) break;
     }
@@ -171,9 +171,16 @@
     const key = byKey; doc = T.read(field); if (doc.text.substr(i.start, i.length) !== i.original) { closeCard(); schedule(0); return; }
     const c = T.caret(field, doc), e = { start: i.start, length: i.length, text: f.text }; busy = true; await T.replace(field, i.start, i.start + i.length, f.text); if (c >= 0) T.setCaret(field, T.moved(c, [e])); changed(); busy = false; issues = issues.filter(x => x !== i); paint(); byKey = key; nextCard(i.start); showBadge(); if (!panel.hidden && !working) listIssues();
   }
+  // The quick look must not replace what the thorough one knows ("eated" was "ate" and does not become "eater" for a second).
+  function keepKnown(quick, text) {
+    const over = (a, b) => a.start < b.start + b.length && b.start < a.start + a.length || a.start === b.start;
+    const stay = issues.filter(o => text.substr(o.start, o.length) === o.original && (o.source === 'model' && !quick.some(q => q.source === 'rules' && over(o, q)) || quick.some(q => q.start === o.start && q.original === o.original)));
+    return [...stay, ...quick.filter(q => !stay.some(o => over(q, o)))];
+  }
   let applying = false;
-  async function apply(edits) { if (applying || !edits.length) return; applying = true; issues = issues.filter(i => !edits.some(e => e.start === i.start && e.length === i.length)); try { await replaceIn(edits); } finally { applying = false; } }
-  async function replaceIn(edits) { doc = T.read(field); const c = T.caret(field, doc); busy = true; closeCard(); batch = await T.replaceAll(field, edits); if (c >= 0) T.setCaret(field, T.moved(c, edits)); changed(); busy = false; schedule(50); }
+  async function apply(edits, end) { if (applying || !edits.length) return; applying = true; issues = issues.filter(i => !edits.some(e => e.start === i.start && e.length === i.length)); try { await replaceIn(edits, end); } finally { applying = false; } }
+  async function replaceIn(edits, end) { doc = T.read(field); const c = end ?? T.caret(field, doc);   /* after a rewrite the writer goes on behind it */
+    busy = true; closeCard(); batch = await T.replaceAll(field, edits); if (c >= 0) T.setCaret(field, T.moved(c, edits)); changed(); busy = false; schedule(50); }
   async function fixAll() {
     const text = doc.text, f = field; if (pending) { schedule(0); fill(body, el('div', { className: 'title', textContent: '正在检查，马上就改…' }), el('div', { className: 'load' })); for (let n = 0; n < 150 && pending; n++) await new Promise(r => setTimeout(r, 100)); if (f !== field || doc.text !== text) return; }
     await apply(issues.filter(i => i.kind !== 'style' && !i.unsure && i.fixes.length).map(i => ({ start: i.start, length: i.length, text: i.fixes[0].text }))); if (!working) listIssues();
@@ -216,9 +223,15 @@
   function part() { doc = T.read(field); const s = T.selected(field, doc); return s && english(doc.text.slice(...s)) > 2 ? s : [0, doc.text.length]; }
   function rewrite(goal) { const [a, b] = part(), text = doc.text.slice(a, b); if (english(text) < 3) return; run('正在改写…', { type: 'rewrite', text, goal, context: context() }, r => diff(a, text, r)); }
   function review() { const [a, b] = part(), text = doc.text.slice(a, b); if (english(text) < 3) return; run('正在通读…', { type: 'review', text, rich: !T.isInput(field), context: context() }, r => diff(a, text, r.better, r.notes)); }
+  // A whole sentence: never inside a word or a sentence, and with spaces around it.
+  async function insertSentence(s) {
+    doc = T.read(field); const t = doc.text, c = T.caret(field, doc); let at = c >= 0 ? c : t.length;
+    if (at > 0 && at < t.length && t[at] !== '\n' && !/(?:^|[.!?\n]\s*)$/.test(t.slice(0, at))) { const m = /[.!?]+(?=\s|$)|(?=\n)|$/.exec(t.slice(at)); at += m.index + m[0].length; }
+    const put = (at > 0 && !/\s/.test(t[at - 1]) ? ' ' : '') + s + (at < t.length && !/\s/.test(t[at]) ? ' ' : ''); await T.replace(field, at, at, put); T.setCaret(field, at + put.length);
+  }
   function nextIdeas() {
     const c = T.caret(field, doc), at = c > 0 ? c : doc.text.length, text = doc.text.slice(0, at);
-    run('正在想…', { type: 'next', text, context: context() }, r => fill(body, el('div', { className: 'title', textContent: '接下来可以写' }), ...r.ideas.map(i => el('div', { className: 'idea' }, el('div', { textContent: i.text }), el('small', { textContent: i.zh }), btn('插入', async () => { busy = true; await T.replace(field, at, at, (text && !/\s$/.test(text) ? ' ' : '') + i.text); changed(); busy = false; working = false; listIssues(); }, 'main'))), r.ideas.length ? null : el('p', { textContent: '没有想到合适的句子，多写几句再试。' }), back()));
+    run('正在想…', { type: 'next', text, context: context() }, r => fill(body, el('div', { className: 'title', textContent: '接下来可以写' }), ...r.ideas.map(i => el('div', { className: 'idea' }, el('div', { textContent: i.text }), el('small', { textContent: i.zh }), btn('插入', async () => { busy = true; await insertSentence(i.text); changed(); busy = false; working = false; listIssues(); }, 'main'))), r.ideas.length ? null : el('p', { textContent: '没有想到合适的句子，多写几句再试。' }), back()));
   }
   let shown = null;
   function diff(start, text, r, notes) {
@@ -228,8 +241,8 @@
     const swap = btn('只看改后的文字', () => { clean = !clean; swap.textContent = clean ? '显示修改之处' : '只看改后的文字'; show(); });
     const show = () => { if (clean) { view.replaceChildren(result()); return; } const out = []; let p = 0; list.forEach((c, k) => { out.push(text.slice(p, c.start)); const s = el('span', { className: on[k] ? 'on' : 'off', title: on[k] ? '点一下保留原文' : '点一下采用修改', on: { click: e => { if (e.isTrusted) { on[k] = !on[k]; show(); } } } }); if (c.old) s.append(el('del', { textContent: c.old })); if (c.text) s.append(el('ins', { textContent: c.text })); out.push(s); p = c.start + c.length; }); out.push(text.slice(p)); view.replaceChildren(...out); }; show();
     fill(body, ...[notes ? el('div', { className: 'notes', textContent: notes }) : null, ...(list.length ? [el('div', { className: 'title', textContent: `${list.length} 处修改 · ${r.engine}` }), el('small', { textContent: '点某处可以保留原文' }), r.lost?.length ? el('p', { className: 'warn', textContent: '请核对：' + r.lost.slice(0, 6).join('；') }) : null,
-      el('div', { className: 'acts' }, btn('应用', async () => { doc = T.read(field); if (doc.text.substr(start, text.length) !== text) { body.prepend(el('p', { className: 'warn', textContent: '原文已经变了，请重新改写' })); return; } working = false; await apply(list.filter((_, k) => on[k]).map(c => ({ start: start + c.start, length: c.length, text: c.text }))); done(); }, 'main'),
-        btn('复制结果', () => navigator.clipboard.writeText(result())), swap, back()), view] : [el('p', { textContent: notes ? '' : '这段文字已经符合要求，没有需要改的地方。' }), back()])].filter(Boolean));
+      el('div', { className: 'acts' }, btn('应用', async () => { doc = T.read(field); if (doc.text.substr(start, text.length) !== text) { body.prepend(el('p', { className: 'warn', textContent: '原文已经变了，请重新改写' })); return; } working = false; await apply(list.filter((_, k) => on[k]).map(c => ({ start: start + c.start, length: c.length, text: c.text })), start + text.length); done(); }, 'main'),
+        btn('复制结果', () => navigator.clipboard.writeText(result())), swap, back()), view] : [el('p', { textContent: notes ? '' : issues.length ? `整体不用重写，还有 ${issues.length} 处提示可以逐条处理，点“返回”查看。` : '这段文字已经符合要求，没有需要改的地方。' }), back()])].filter(Boolean));
   }
   function done() { fill(body, el('div', { className: 'title', textContent: '已应用' }), el('p', { textContent: '不满意可以按 Ctrl+Z，或点这里。' }), el('div', { className: 'acts' }, btn('撤销', async () => { if (batch) { busy = true; const b = batch; batch = null; await T.undo(field, b); busy = false; } else { field.focus(); document.execCommand('undo'); } changed(); listIssues(); }), back())); }
 
@@ -241,8 +254,8 @@
 
   // ---- grey completion text
   async function complete() {
-    if (!field || composing || off || !state?.completion || document.activeElement === null) return; const f = field; doc = T.read(field); const at = T.caret(field, doc), text = doc.text; if (at < 1 || at < text.length && text[at] !== '\n' || english(text) < 8) return;
-    const r = await ask({ type: 'complete', before: text.slice(Math.max(0, at - 2000), at), context: context() }); if (f !== field || !r.ok || !r.data.text || T.read(field).text !== text || T.caret(field, doc) !== at) return; ghost = r.data.text; ghostAt = at; draw();
+    if (!field || composing || off || document.activeElement === null) return; if (!state) { ghostTimer = setTimeout(complete, 500); return; } if (!state.completion) return; const f = field; doc = T.read(field); const at = T.caret(field, doc), text = doc.text; if (at < 1 || at < text.length && text[at] !== '\n' || english(text) < 8) return;
+    const r = await ask({ type: 'complete', before: text.slice(Math.max(0, at - 2000), at), context: context() }); if (f === field && r.ok && r.data.loading && T.read(field).text === text) { clearTimeout(ghostTimer); ghostTimer = setTimeout(complete, 1500); return; } if (f !== field || !r.ok || !r.data.text || T.read(field).text !== text || T.caret(field, doc) !== at) return; ghost = r.data.text; ghostAt = at; draw();
   }
 
   // ---- events

@@ -2,6 +2,22 @@
 
 Chinese version: `DEVLOG.zh-CN.md`. Newest first. Structure and commands: `../AGENTS.md`.
 
+## 2026-12-31 — Round two: changes after roles 1–3
+
+Scores: 1 beginner 68 (round one 71), 2 undergraduate 76 (72), 3 researcher 69 (66). Hardly any progress in points; new texts found new problems.
+
+- **Right hints vanished after a second**: when the model's version is refused as too different, the quick hints stay; for the moment after a correction the known answers stay too.
+- **What to write next** always speaks for the writer, leaves personal facts as [blanks], keeps dates and does not ask twice; friendly letters get no "if you agree"; inserting works in an empty reply box.
+- **Putting back**: no full stop added to half a sentence; the caret stands behind an applied rewrite in the browser; inserted sentences never land inside a word or sentence.
+- **LaTeX**: package names, settings and % comments are skipped; no $ added to plain text.
+- **Claims**: a hedge that disappears or is added is reported; "not always" is left alone.
+- **Skipping**: text that was deleted, undone or replaced by another text no longer counts as deliberate; only chat-like text sent as it was does.
+- **Grey completion was rare**: requests made while the model loads are no longer lost; threshold from -1.7 to -2.4.
+- New rules: a + vowel, a $n$, each of ... is, each + singular, compare with, 3 dataset, I and my friend, very love; the false "be used to + verb" is gone; meanings follow noun or verb use.
+- A Chinese word in an English sentence gets an English offer (click only); reviews of academic introductions name overclaims, a missing gap and a missing contribution.
+
+Tests (packaged program): units 128 + 16, browser 16/16, Word and other programs 24/24. Corpus: blind 146/150 with 0/150 false alarms, heldout 156/160 with 1/140.
+
 ## 2026-12-31 — Changes after roles 8–10
 
 Role 8 (job seeker) 76, 9 (chat) 73, 10 (power user) 75.

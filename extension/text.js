@@ -72,7 +72,8 @@ WL.text = (() => {
       if (!ok || field.value.slice(start, start + text.length) !== text) { field.setRangeText(text, start, end, 'end'); field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText', data: text })); }
       return true;
     }
-    const r = range(doc, start, end); if (!r) return false;
+    let r = range(doc, start, end);
+    if (!r) { if (doc.text.trim() || start !== end) return false; r = document.createRange(); let n = field; while (n.firstElementChild && !/^(?:BR|IMG)$/.test(n.firstElementChild.tagName)) n = n.firstElementChild; r.setStart(n, 0); r.collapse(true); }      // an empty box: <div><br></div>
     field.focus({ preventScroll: true }); const s = field.getRootNode().getSelection?.() ?? getSelection(); s.removeAllRanges(); s.addRange(r);
     if (slow(field)) await pause(25);
     if (!text) document.execCommand('delete');

@@ -14,7 +14,8 @@ public sealed class SkipTracker(TimeProvider? clock = null)
     private sealed class Doc
     {
         public DateTimeOffset Used;
-        public readonly HashSet<string> Skipped = new(StringComparer.OrdinalIgnoreCase), Wanted = new(StringComparer.OrdinalIgnoreCase);
+        public readonly HashSet<string> Skipped = new(StringComparer.OrdinalIgnoreCase), Wanted = new(StringComparer.OrdinalIgnoreCase), Auto = new(StringComparer.OrdinalIgnoreCase);
+        public string Gone = ""; public List<string> With = [];
         public readonly Dictionary<string, (DateTimeOffset First, int Count)> Seen = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, string> Texts = [];
         public readonly Dictionary<string, Dictionary<string, int>> Places = new(StringComparer.OrdinalIgnoreCase);
@@ -49,15 +50,23 @@ public sealed class SkipTracker(TimeProvider? clock = null)
     /// <summary>Is this left as it is in the document? Asking changes nothing.</summary>
     public bool IsSkipped(string doc, Issue i) { if (!_docs.TryGetValue(doc, out var d)) return false; lock (d) return d.Skipped.Contains(Key(i)); }
 
+    /// <param name="casual">Only in chat-like text does sending a word as it is mean that it was meant.</param>
     /// <param name="scope">The part of the document that was checked (a paragraph); "" = all of it.</param>
-    public (List<Issue> Show, List<string> Skipped) Filter(string doc, string scope, IReadOnlyList<Issue> issues, string text = "")
+    public (List<Issue> Show, List<string> Skipped) Filter(string doc, string scope, IReadOnlyList<Issue> issues, string text = "", bool casual = true, bool chat = false)
     {
         var d = Of(doc); var now = _clock.GetUtcNow();
         lock (d)
         {
             // A chat message that was sent as it was, or a text that made room for a new one: its hints were seen and not taken.
-            if (d.Texts.TryGetValue(scope, out var old) && Replaced(old, text))
-                foreach (var (word, places) in d.Places) if (places.GetValueOrDefault(scope) > 0 && !d.Wanted.Contains(word) && d.Seen.TryGetValue(word, out var s) && now - s.First >= BeforeSending) d.Skipped.Add(word);
+            if (d.Gone.Length > 0 && text == d.Gone) { foreach (var w in d.With) { d.Skipped.Remove(w); d.Auto.Remove(w); d.Seen.Remove(w); } d.Gone = ""; }        // it was only deleted and brought back
+            // Learners make the same mistake in the next text too. Only friends write small and send it as it is.
+            var sent = d.Texts.TryGetValue(scope, out var old) && casual && (chat || text.Length + issues.Count == 0 && char.IsLower(old.TrimStart().FirstOrDefault()) || old.Length < 200 && char.IsLower(old.TrimStart().FirstOrDefault()));
+            if (old is not null && Replaced(old, text) && !sent) { foreach (var w in d.Auto) { d.Skipped.Remove(w); d.Seen.Remove(w); } d.Auto.Clear(); foreach (var (word, places) in d.Places) if (places.GetValueOrDefault(scope) > 0) d.Seen.Remove(word); }
+            else if (old is not null && old.Length < 500 && Replaced(old, text))
+            {
+                d.Gone = old; d.With = [];
+                foreach (var (word, places) in d.Places) if (places.GetValueOrDefault(scope) > 0 && !d.Wanted.Contains(word) && d.Seen.TryGetValue(word, out var s) && now - s.First >= BeforeSending && d.Skipped.Add(word)) { d.Auto.Add(word); d.With.Add(word); }
+            }
             // Typed again, or only found later (a long text is read in turns, a document scrolls, a page is pasted)?
             var typed = text.Length == 0 || d.Texts.TryGetValue(scope, out var before) && before != text && text.Length - before.Length <= 200;
             if (d.Texts.Count > 200) d.Texts.Clear(); d.Texts[scope] = text;
@@ -67,9 +76,11 @@ public sealed class SkipTracker(TimeProvider? clock = null)
                 if (!d.Places.TryGetValue(group.Key, out var places)) d.Places[group.Key] = places = [];
                 places[scope] = group.Count(); var total = places.Values.Sum();
                 if (!d.Seen.TryGetValue(group.Key, out var seen)) d.Seen[group.Key] = (now, total);
-                else if (total > seen.Count) { if (typed && now - seen.First >= OnShow && !d.Wanted.Contains(group.Key)) d.Skipped.Add(group.Key); else d.Seen[group.Key] = (seen.First, total); }
-                else if (total < seen.Count) d.Seen[group.Key] = (seen.First, total);
+                else if (total > seen.Count) { if (typed && now - seen.First >= OnShow && !d.Wanted.Contains(group.Key)) { d.Skipped.Add(group.Key); d.Auto.Add(group.Key); } else d.Seen[group.Key] = (seen.First, total); }
+                else if (total < seen.Count) d.Seen[group.Key] = (now, total);
             }
+            // Deleted: the hint was heeded, so the count begins again.
+            if (!sent) foreach (var w in d.Seen.Keys.Where(w => !d.Places.TryGetValue(w, out var p) || p.Values.Sum() == 0).ToList()) d.Seen.Remove(w);
             var show = issues.Where(i => !d.Skipped.Contains(Key(i))).ToList();
             return (show, issues.Where(i => d.Skipped.Contains(Key(i))).Select(Key).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
         }
