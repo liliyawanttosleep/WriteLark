@@ -11,3 +11,5 @@ personal|I burn the toast every morning, and my neighbour smells it.
 business|We ship the goods FOB Shanghai and send you the documents by EOD Friday.
 mixed|My 老师 says that I am a good student.
 academic|We prove that the estimator achieves the optimal rate.
+job|Wrote 40 automated test cases in Python and cut regression time by a third
+job|B.Eng. in Mechatronic Engineering, 2023-2027

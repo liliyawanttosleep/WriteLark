@@ -13,3 +13,6 @@ order|[I and my mother=>My mother and I] went shopping after dinner.
 quantity|There are four [persons=>people] in my family.
 preposition|I play football with my classmates [in=>at/on] the weekend.
 form|At night I like to [play computer=>play computer games/play on the computer] with my brother.
+preposition|- Familiar [to=>with] Python and MATLAB
+word-choice|This project gave me [many experiences=>a lot of experience/much experience] in testing.
+preposition|I have worked there [since=>for] one year.

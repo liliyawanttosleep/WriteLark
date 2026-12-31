@@ -44,11 +44,18 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
         var changes = new List<Edit>(); for (var k = 0; k < lines.Count; k++) changes.AddRange(Edits.Diff(lines[k].Text, results[k]).Select(e => e with { Start = e.Start + lines[k].Start }));
         return new RewriteResult(Edits.Apply(text, changes), changes, warnings.SelectMany(w => w).Distinct().ToList(), EngineName);
 
-        async Task<(string, List<string>)> OneAsync(string body)
+        async Task<(string, List<string>)> OneAsync(string line)
+        {
+            // A list item keeps its mark, and its end: with a full stop or without.
+            var mark = TextTools.Bullet(line); var body = line[mark.Length..]; var item = mark.Length > 0; var (better, notes) = await PartAsync(body, item).ConfigureAwait(false);
+            if (item && !Regex.IsMatch(body, @"[.!?;:]$")) better = better.TrimEnd('.', '?', '!'); else if (!body.EndsWith('?') && better.EndsWith('?') && item) better = better[..^1] + body[^1];
+            return (mark + better, notes);
+        }
+        async Task<(string, List<string>)> PartAsync(string body, bool item)
         {
             var good = Corrector is null ? body : await Corrector(body, doc, ct).ConfigureAwait(false); if (TextTools.Lost(body, good).Count > 0) good = body;
             if (goal == "fix" && Corrector is not null && !UsesCloud || good.Count(char.IsWhiteSpace) < 2) return (good, []);
-            var (system, shots) = Prompts.Rewrite(goal, tone); string? best = null; List<string> doubts = []; var worst = 0;
+            var (system, shots) = Prompts.Rewrite(goal, tone); if (item && !Regex.IsMatch(good, @"^(?:I|We|You|The|This|It|He|She|They)\b")) system += " The text is one bullet point of a list or résumé, about the writer. Keep it a fragment that starts with a verb or a noun, without I and without a full stop. Never turn it into a requirement."; string? best = null; List<string> doubts = []; var worst = 0;
             for (var turn = 0; turn < 3; turn++)
             {
                 var sb = new StringBuilder(); var more = turn == 0 ? "" : " Your last answer was not acceptable: " + string.Join("; ", doubts.Take(6)) + ". Avoid this.";
@@ -59,7 +66,7 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
             }
             if (worst >= 10) return (good, []);
             if (goal is "formal" or "academic") best = StyleRules.Expand(best!);
-            return (best!, doubts.Select(d => d.StartsWith("too strong: ", StringComparison.Ordinal) ? "语气变强了（" + d[12..] + "）" : "原文的不确定语气（may、might 等）不见了").ToList());
+            return (best!, doubts.Select(d => d.StartsWith("too strong: ", StringComparison.Ordinal) ? "语气变强了（" + d[12..] + "）" : "原文的不确定语气不见了（" + TextTools.Hedges(good) + "）").ToList());
         }
     }
     [GeneratedRegex(@"[^\n\r\v\u2029]*\S[^\n\r\v\u2029]*")] private static partial Regex Line();
@@ -76,6 +83,7 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
         foreach (var d in TextTools.Dropped(before, after)) { found.Add("this sentence was dropped: " + d); bad++; }
         if (Negative().Count(before) > 0 && Negative().Count(after) == 0 && !Weak().IsMatch(after)) { found.Add("a negative statement became positive"); bad++; }
         if (after.Length > before.Length * 2 + 60 || after.Trim().Length == 0) { found.Add("the length changed too much"); bad++; }
+        foreach (var l in TextTools.Raised(before, after)) { found.Add(l); bad++; }
         foreach (var l in TextTools.LimitsTurned(before, after)) { found.Add(l); bad++; }
         var (stronger, hedge) = TextTools.Shifted(before, after); foreach (var w in stronger) found.Add("too strong: " + w); if (hedge) found.Add("the uncertainty (may, might, probably) is gone");
         return (found, bad);

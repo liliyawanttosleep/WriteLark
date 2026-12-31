@@ -68,7 +68,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
 
     [GeneratedRegex(@"^(?:lol|lmao|rofl|omg|btw|idk|tbh|imo|imho|brb|cya|ya|yea|yeah|yep|nope|nah|thx|ty|np|pls|plz|gonna|wanna|gotta|kinda|sorta|lemme|gimme|dunno|cuz|coz|ur|u|r|bro|dude|sis|haha\w*|hehe\w*|hmm+|ahh*|ooh+|so{2,}|yes{2,}|no{2,}|we+ll|hey+|hi{2,}|luv|tmr|tmrw|tho|thru|bday|pic|pics|ikr|smh|fyi|asap|omw|ngl|fr|rn|jk|irl|ily|gn|gm|sup|wassup|y'all)$", RegexOptions.IgnoreCase)]
     private static partial Regex ChatWord();
-    [GeneratedRegex(@"(?:\bcf|\be\.g|\bi\.e|\bvs|\bal|\betc|\bapprox|\bresp|\bFig|\bEq|\bNo)\.\s*$")] private static partial Regex AfterShort();
+    [GeneratedRegex(@"(?:\bcf|\be\.g|\bi\.e|\bvs|\bal|\betc|\bapprox|\bresp|\bFig|\bEq|\bNo|\b[A-Z]\w{0,2}\.[A-Z]\w{0,3}|\b[MB](?:Eng|Sc))\.\s*$")] private static partial Regex AfterShort();
 
     private async Task FillFastAsync(List<string> missing, CancellationToken ct)
     {
@@ -162,7 +162,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
                 result.RemoveAll(x => x.Source == "harper" && x.Kind == IssueKind.Spelling && x.Start >= s.Start && x.End <= s.End && Regex.IsMatch(after, $@"(?<!\w){Regex.Escape(x.Original)}(?!\w)") && !x.Fixes.Any(f => Swapped(f.Text, x.Original)) && !x.Fixes.Any(f => book.Find(f.Text) is { Rank: > 0 and < 9000 } && Edits.Distance(f.Text.ToLowerInvariant(), x.Original.ToLowerInvariant()) <= (x.Original.Length > 5 ? 1 : 0)));
             // Still shown, but not part of "correct everything": minimax -> minimal.
             if (after is not null) for (var x = 0; x < result.Count; x++)
-                if (result[x] is { Source: "harper", Kind: IssueKind.Spelling } u && u.Start >= s.Start && u.End <= s.End && Regex.IsMatch(after, $@"(?<!\w){Regex.Escape(u.Original)}(?!\w)")) result[x] = u with { Unsure = true };
+                if (result[x] is { Source: "harper", Kind: IssueKind.Spelling } u && !u.Fixes.Take(1).Any(f => Swapped(f.Text, u.Original)) && u.Start >= s.Start && u.End <= s.End && Regex.IsMatch(after, $@"(?<!\w){Regex.Escape(u.Original)}(?!\w)")) result[x] = u with { Unsure = true };
             // Where the model read the sentence and saw nothing wrong, Harper's grammar guesses are dropped.
             result.RemoveAll(x => x.Source == "harper" && x.Kind != IssueKind.Spelling && x.Start >= s.Start && x.End <= s.End && x.Rule is not ("repeat" or "capital"));
         }
@@ -244,11 +244,22 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         {
             if (e.Old == e.Text || SameWord(e.Old, e.Text) || (e.Old + e.Text).Any(TextTools.IsCjk)) continue;
             if (e.Start + e.Length == before.Length && e.Text.TrimEnd('.', '!') == e.Old.TrimEnd('.', '!')) continue;     // a missing full stop while typing
+            if (IsParallel(before, e) || e.Start > 0 && e.Old.Length > 1 && char.IsLower(e.Old[0]) && e.Text.Equals(e.Old, StringComparison.OrdinalIgnoreCase) && Small().IsMatch(e.Old)) continue;       // "B.Eng. in ..."
             if (IsName(before, e) || IsTaste(before, e) || !past && IsOnlyTense(before, e)) continue;
             var (kind, rule, why) = Edits.Explain(e.Old, e.Text, book);
             list.Add(new Issue(e.Start, e.Length, kind, rule, e.Old, [new Fix(e.Text, book.Gloss(e.Text))], why, "model"));
         }
         return list;
+    }
+
+    [GeneratedRegex(@"^(?:in|of|and|or|the|a|an|for|to|at|on|by|with|from|as)$")] private static partial Regex Small();
+
+    /// <summary>"Wrote 40 tests and cut the time": two verbs in the same past form are right.</summary>
+    private bool IsParallel(string before, Edit e)
+    {
+        if (e.Old.Contains(' ') || !e.Text.EndsWith("ing", StringComparison.Ordinal) || !Regex.IsMatch(before[..e.Start], @"\band\s+$")) return false;
+        var first = Regex.Match(before, @"^\W*([A-Za-z]+)").Groups[1].Value.ToLowerInvariant(); var root = book.BaseOf(e.Old);
+        return book.Past(root) == e.Old.ToLowerInvariant() && first.Length > 2 && book.Past(book.BaseOf(first)) == first;
     }
 
     /// <summary>"is maybe" -> "might be" came out as two changes that only make sense together.</summary>

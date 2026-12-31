@@ -129,8 +129,9 @@ public static partial class Edits
                 var root = book.Find(lo == n ? n : ln); char kind = ' ';
                 if (root is not null) foreach (var (k, f) in root.Forms) if (f == n && k is '3' or 's' or 'p' or 'd' or 'i' or 'r' or 't') { if (f == n) { kind = k; if (k != 's' || root.Is('n') && !root.Is('v')) break; } }
                 if (n == root?.Word.ToLowerInvariant())
-                    return root.Forms.GetValueOrDefault('s') == o && root.Is('n') && !root.Is('v') ? (IssueKind.Grammar, "number", "这里用名词单数") : (IssueKind.Grammar, "verb-form", "动词用原形：主语是复数，或者前面有助动词、to");
+                    return root.Forms.GetValueOrDefault('s') == o && root.Is('n') && !root.Is('v') ? (IssueKind.Grammar, "number", "这里用名词单数") : (IssueKind.Grammar, "verb-form", "动词用原形：主语是 I / you / we / they 或复数，或者前面有助动词、to");
                 if (kind is '3' or 's' && en is not null && en.Is('n') != en.Is('v')) kind = en.Is('n') ? 's' : '3';
+                if (kind is 'p' or 'd' && root!.Forms.GetValueOrDefault('p') == root.Forms.GetValueOrDefault('d')) return (IssueKind.Grammar, "tense", "这里用过去式 / 过去分词");
                 return kind switch
                 {
                     '3' => (IssueKind.Grammar, "agreement", root!.Is('n') ? "加 -s：动词表示主语是 he / she / it 这类单数，名词表示复数" : "主语是第三人称单数，动词要加 -s / -es"),

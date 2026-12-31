@@ -78,6 +78,20 @@ public static partial class TextTools
         return (Strong().Matches(after).Where(m => !had.Contains(Key(m.Value))).Select(m => m.Value.ToLowerInvariant()).Distinct().ToList(), Hedge().Count(before) > Hedge().Count(after) && Hedge().Count(after) == 0);
     }
 
+    /// <summary>"- ", "• ", "2) " in front of a list item, or "".</summary>
+    public static string Bullet(string line) => Regex.Match(line, @"^\s*(?:[-–—•*▪◦·]|\d{1,2}[.)])\s+").Value;
+
+    /// <summary>"A little" must not become "familiarity with", and a statement no demand ("... is required").</summary>
+    public static IEnumerable<string> Raised(string before, string after)
+    {
+        var low = Regex.Match(before, @"\b(?:a little|a bit|a basic|basic|beginners?|elementary|limited)\b", RegexOptions.IgnoreCase);
+        if (low.Success && !Regex.IsMatch(after, @"\b(?:little|bit|basics?|beginners?|elementary|limited|slight(?:ly)?|introductory|modest|not (?:very|much)|somewhat|briefly)\b", RegexOptions.IgnoreCase)) yield return $"'{low.Value}' must stay a low level (basic, limited)";
+        var ask = Regex.Match(after, @"\b(?:(?:is|are) (?:a |an )?(?:\w+ )?(?:required|requirements?|recommended|mandatory|necessary|essential|preferred))\b", RegexOptions.IgnoreCase);
+        if (ask.Success && !Regex.IsMatch(before, @"\b(?:requir\w*|recommend\w*|mandatory|necess\w*|essential|prefer\w*|must|needs?|have to|has to|important|should)\b", RegexOptions.IgnoreCase)) yield return $"nobody said that it '{ask.Value}'";
+    }
+    /// <summary>The words of doubt in a text (may, probably).</summary>
+    public static string Hedges(string text) => string.Join("、", Hedge().Matches(text).Select(m => m.Value.ToLowerInvariant()).Distinct().Take(3));
+
     [GeneratedRegex(@"\b(?:a lot|lots|much|far|big(?:ger|gest)?|great(?:ly)?|large(?:ly|r)?|huge|very|many)\b", RegexOptions.IgnoreCase)] private static partial Regex Much();
 
     /// <summary>"Significant" has a meaning of its own in research: it only stays when the writer said it.</summary>

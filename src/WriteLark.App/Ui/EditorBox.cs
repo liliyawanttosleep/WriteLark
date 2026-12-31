@@ -64,7 +64,7 @@ public sealed class EditorBox : Grid
 
     private void OnChanged(TextChangedEventArgs e)
     {
-        var text = Box.Text; _typed = Environment.TickCount64;
+        var text = Box.Text; _typed = Environment.TickCount64; Pending = true;
         // Keep the underlines at their words until the new result is there.
         int a = 0, max = Math.Min(_before.Length, text.Length); while (a < max && _before[a] == text[a]) a++;
         int b = 0; while (b < max - a && _before[^(b + 1)] == text[^(b + 1)]) b++;
@@ -76,11 +76,14 @@ public sealed class EditorBox : Grid
         _checkSoon.Stop(); _checkSoon.Start(); _completeSoon.Stop(); if (_ghost.Length == 0) _completeSoon.Start(); _layer.InvalidateVisual();
     }
 
+    /// <summary>The text changed and its check has not finished.</summary>
+    public bool Pending { get; private set; }
+
     public async Task CheckAsync()
     {
         if (_composing) { _checkSoon.Start(); return; }
         _checking.Cancel(); _checking = new(); var ct = _checking.Token; var text = Box.Text;
-        if (!_engine.Active(Context)) { Issues = []; Result = null; _layer.InvalidateVisual(); Checked?.Invoke(); return; }
+        if (!_engine.Active(Context)) { Pending = false; Issues = []; Result = null; _layer.InvalidateVisual(); Checked?.Invoke(); return; }
         try
         {
             for (var turn = 0; turn < 400; turn++)
@@ -94,11 +97,12 @@ public sealed class EditorBox : Grid
                 Result = r; _layer.InvalidateVisual(); Checked?.Invoke();
                 if (!r.DeepAvailable || deep && !r.More) break;
             }
+            Pending = false; Checked?.Invoke();
             // Words still being typed were left out: draw them once the user pauses.
             await Task.Delay(1300, ct); _layer.InvalidateVisual();
         }
         catch (OperationCanceledException) { }
-        catch (Exception e) { AppLog.Error("editor check", e); }
+        catch (Exception e) { Pending = false; AppLog.Error("editor check", e); }
     }
 
     /// <summary>Not under a word that is just being typed.</summary>

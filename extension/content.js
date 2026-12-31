@@ -69,6 +69,9 @@
   const context = () => ({ host: location.host + location.pathname.slice(0, 80), title: document.title.slice(0, 200), nearby, docId: docIds.get(field), caret: Math.max(0, T.caret(field, doc)) });
 
   // ---- checking
+  let pending = false;
+  // An empty answer box below a message: there is nothing to check, but something to suggest.
+  const waiting = () => !!field && !doc?.text.trim() && field.tagName !== 'INPUT' && english(nearby) >= 40;
   function schedule(ms = 320) { clearTimeout(checkTimer); checkTimer = setTimeout(check, ms); }
   function changed() {
     const old = doc.text; doc = T.read(field); const text = doc.text; if (old === text) { draw(); return; }
@@ -77,16 +80,17 @@
     const end = old.length - b, shift = text.length - old.length; issues = issues.filter(i => i.start + i.length <= a || i.start >= end).map(i => i.start >= end ? { ...i, start: i.start + shift } : i);
     const added = shift > 0 && end === a ? text.slice(a, a + shift) : '';
     if (ghost && added && a === ghostAt && ghost.startsWith(added)) { ghostAt += added.length; ghost = ghost.slice(added.length); } else ghost = '';
-    if (!busy) closeCard(); bar.hidden = true; draw(); schedule(); clearTimeout(ghostTimer); if (!ghost) ghostTimer = setTimeout(complete, 420);
+    if (!busy) closeCard(); bar.hidden = true; draw(); pending = english(text) > 1; schedule(); clearTimeout(ghostTimer); if (!ghost) ghostTimer = setTimeout(complete, 420);
   }
   async function check() {
     if (!field || composing) return; const f = field, text = doc.text, my = ++seq;
-    if (english(text) < 2) { issues = []; result = null; draw(); showBadge(); return; }
+    if (english(text) < 2) { issues = []; result = null; pending = false; if (waiting()) { const r = await ask({ type: 'check', text: '', deep: false, context: context() }); if (my !== seq || f !== field) return; if (r.ok) { state = r.data.state; off = !!r.data.off; result = off ? null : r.data; } } draw(); showBadge(); return; }
+    pending = true;
     for (let turn = 0; turn < 400; turn++) {
       const r = await ask({ type: 'check', text, deep: turn > 0, context: context() });
       if (my !== seq || f !== field) return;
-      if (!r.ok) { if (r.error !== 'cancelled') { issues = []; result = null; state = null; badge.hidden = true; draw(); schedule(6000); } return; }
-      state = r.data.state; off = !!r.data.off; if (off) { issues = []; result = null; ghost = ''; draw(); showBadge(); return; }
+      if (!r.ok) { if (r.error !== 'cancelled') { pending = false; issues = []; result = null; state = null; badge.hidden = true; draw(); schedule(6000); } return; }
+      state = r.data.state; off = !!r.data.off; if (off) { pending = false; issues = []; result = null; ghost = ''; draw(); showBadge(); return; }
       if (T.isInput(field) || !/overleaf\./.test(location.hostname)) if (field.spellcheck) field.spellcheck = false;      // otherwise two red lines under each word; put back in detach
       const d = r.data, more = turn > 0 && d.more, keep = d.deepReady && (turn === 0 || more);
       // The quick look must not make findings of the thorough one flicker.
@@ -94,7 +98,7 @@
       result = d; if (open && !card.hidden) { const i = issues.find(i => i.start === open.start && i.original === open.original); if (i && i.fixes[0]?.text !== open.fixes[0]?.text) { paint(); openCard(i, byKey); } } draw(); showBadge(); if (working && shown && T.read(field).text.substr(shown.start, shown.text.length) !== shown.text) working = false; if (!panel.hidden && !working) listIssues();
       if (!d.deepReady || turn > 0 && !d.more) break;
     }
-    setTimeout(draw, Math.max(0, 1250 - (Date.now() - typedAt)));
+    pending = false; setTimeout(draw, Math.max(0, 1250 - (Date.now() - typedAt)));
   }
 
   // ---- places on screen
@@ -142,8 +146,8 @@
     badge.style.left = box.right - 30 - other + 'px'; badge.style.top = (small ? (box.top + box.bottom) / 2 - 11 : box.bottom - 28) + 'px'; if (box.right - box.left < 90 || box.bottom - box.top < 16) badge.style.left = '-99px';
   }
   function showBadge() {
-    badge.hidden = !state || off || english(doc?.text ?? '') < 6; const n = issues.length; badge.textContent = n ? (n > 99 ? '99+' : n) : ''; badge.className = 'badge ' + (n ? 'has' : 'fine');
-    const t = result?.tone; badge.title = t ? `${t.auto ? '自动：' : ''}${result.toneName} · ${t.mode === 'academic' ? '学术浓度' : '正式度'} ${t.level}\n${n ? n + ' 处建议，点开查看' : '没有发现问题，点开可以改写'}` : '文雀'; if (window === top) ask({ badge: n }); draw();
+    const idle = waiting(); badge.hidden = !state || off || !idle && english(doc?.text ?? '') < 6; const n = issues.length; badge.textContent = n ? (n > 99 ? '99+' : n) : ''; badge.className = 'badge ' + (n ? 'has' : idle ? 'idea' : 'fine');
+    const t = result?.tone; badge.title = t ? `${t.auto ? '自动：' : ''}${result.toneName} · ${t.mode === 'academic' ? '学术浓度' : '正式度'} ${t.level}\n${n ? n + ' 处建议，点开查看' : idle ? '点开看看可以怎么回复' : '暂时没有发现问题，点开可以改写'}` : '文雀'; if (window === top) ask({ badge: n }); draw();
   }
 
   // ---- card
@@ -166,7 +170,10 @@
     const c = T.caret(field, doc), e = { start: i.start, length: i.length, text: f.text }; busy = true; await T.replace(field, i.start, i.start + i.length, f.text); if (c >= 0) T.setCaret(field, T.moved(c, [e])); changed(); busy = false; issues = issues.filter(x => x !== i); paint(); byKey = key; nextCard(i.start); showBadge(); if (!panel.hidden && !working) listIssues();
   }
   async function apply(edits) { doc = T.read(field); const c = T.caret(field, doc); busy = true; closeCard(); batch = await T.replaceAll(field, edits); if (c >= 0) T.setCaret(field, T.moved(c, edits)); changed(); busy = false; schedule(50); }
-  const fixAll = () => apply(issues.filter(i => i.kind !== 'style' && !i.unsure && i.fixes.length).map(i => ({ start: i.start, length: i.length, text: i.fixes[0].text })));
+  async function fixAll() {
+    const text = doc.text, f = field; if (pending) { schedule(0); fill(body, el('div', { className: 'title', textContent: '正在检查，马上就改…' }), el('div', { className: 'load' })); for (let n = 0; n < 150 && pending; n++) await new Promise(r => setTimeout(r, 100)); if (f !== field || doc.text !== text) return; }
+    await apply(issues.filter(i => i.kind !== 'style' && !i.unsure && i.fixes.length).map(i => ({ start: i.start, length: i.length, text: i.fixes[0].text }))); if (!working) listIssues();
+  }
 
   // ---- panel
   let working = false, job = 0; const body = el('div', { className: 'body' });
@@ -273,7 +280,7 @@
   @media (prefers-color-scheme: dark) { .pop, .badge { --bg: #25282d; --fg: #eceff3; --dim: #a2abb8; --line: #3d434c; --soft: #31363d; --go: #4cd6b2; color-scheme: dark } }
   .pop { scrollbar-width: thin; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px #0003; padding: 10px 12px }
   button, select { font: inherit; color: inherit; background: var(--soft); border: 1px solid transparent; border-radius: 6px; padding: 3px 9px; cursor: pointer } button:hover { border-color: var(--line); filter: brightness(.97) } button:focus-visible, select:focus-visible { outline: 2px solid var(--go) } .main { background: var(--go); color: var(--bg) }
-  .badge { width: 22px; height: 22px; border-radius: 11px; padding: 0; font-size: 11px; font-weight: 600; text-align: center; opacity: .85; background: var(--go); color: #fff } .badge:hover { opacity: 1 } .badge.has { background: #E5484D } .badge.fine::after { content: "✓" }
+  .badge { width: 22px; height: 22px; border-radius: 11px; padding: 0; font-size: 11px; font-weight: 600; text-align: center; opacity: .85; background: var(--go); color: #fff } .badge:hover { opacity: 1 } .badge.has { background: #E5484D } .badge.fine::after { content: "✓" } .badge.idea { opacity: .6 } .badge.idea::after { content: "✎" }
   .card { width: max-content; min-width: 210px; max-width: 330px } .head { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 12px } .head span, .head .x { margin-left: auto } .head strong { color: var(--fg); font-size: 14px }
   .dot { width: 8px; height: 8px; border-radius: 4px; flex: none; background: #8B5CF6 } .dot.spelling { background: #E5484D } .dot.grammar { background: #2F7BF6 }
   .fix { display: block; width: 100%; text-align: left; margin-top: 6px; padding: 5px 10px; background: none } .fix.first { background: var(--soft); font-size: 15px } s, del { color: var(--dim) } strong { color: var(--go) } small { display: block; color: var(--dim); font-size: 12px } p { margin: 6px 2px } .foot { display: flex; gap: 6px; margin-top: 8px } .foot button, .x { background: none; color: var(--dim); padding: 2px 6px; font-size: 12px }

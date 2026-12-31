@@ -37,6 +37,15 @@ public class RoundOneTests
     public void Limits_keep_their_direction(string before, string after, bool bad) => Assert.Equal(bad, Assistant.Doubts(before, after, "formal").Bad > 0);
     [Fact] public void Formal_text_has_no_contractions() => Assert.Equal("We cannot go lower and will not ship.", StyleRules.Expand("We can't go lower and won't ship."));
 
+    [Theory]
+    [InlineData("Know a little about ROS", "Familiarity with ROS is required", true)]
+    [InlineData("Know a little about ROS", "Basic knowledge of ROS", false)]
+    [InlineData("You must sign it.", "Your signature is required.", false)]
+    public void Skills_are_not_raised(string before, string after, bool bad) => Assert.Equal(bad, TextTools.Raised(before, after).Any());
+    [Theory] [InlineData("- Assisted 3 students", "- ")] [InlineData("2) Led it", "2) ")] [InlineData("A plain line", "")] [InlineData("-5 degrees", "")]
+    public void Bullets(string line, string mark) => Assert.Equal(mark, TextTools.Bullet(line));
+    [Fact] public void A_resume_is_a_job_text() => Assert.Equal(WritingMode.Job, Scene("Education\nB.Eng. in Mechatronic Engineering, GPA 3.2\nProjects\n- Designed a small robot arm\n- Wrote 40 test cases in Python").Mode);
+
     [Fact] public void The_conclusion_goes_last()
     {
         string[] p = ["Nowadays many students miss lectures.", "In conclusion, record them.", "Firstly, they help.", "However, some disagree."]; var roles = new Dictionary<int, string> { [0] = "开头", [1] = "结论", [2] = "论点", [3] = "反方" };

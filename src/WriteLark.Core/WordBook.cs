@@ -76,6 +76,8 @@ public sealed class WordBook : IDisposable
         if (Better.TryGetValue(word, out var own)) return own;
         // "forward to meeting": the verb, not "a meeting"
         if (word.EndsWith("ing", StringComparison.OrdinalIgnoreCase) && Find(word) is { Lemma.Length: > 0 } f && Find(f.Lemma) is { } root && root.Is('v') && root.Forms.GetValueOrDefault('i') == f.Word) return Better.GetValueOrDefault(f.Lemma) ?? Short(root.Zh);
+        if (word.EndsWith("ed", StringComparison.OrdinalIgnoreCase) && Find(word) is { Lemma.Length: > 0 } past && Find(past.Lemma) is { } does && does.Is('v') && (does.Forms.GetValueOrDefault('p') == past.Word || does.Forms.GetValueOrDefault('d') == past.Word)
+            && Regex.Match(does.Zh, @"(?:^|\s)(v[ti]?\..*)$", RegexOptions.Singleline) is { Success: true } verb) return Better.GetValueOrDefault(past.Lemma) ?? Short(verb.Groups[1].Value);       // designed: the verb, not "a design"
         return Short(Meaning(word));
     }
 

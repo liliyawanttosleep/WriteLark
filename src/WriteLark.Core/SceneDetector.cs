@@ -53,6 +53,9 @@ public static class SceneDetector
     {
         var words = Count(text, @"\b\w+\b"); if (words < 3) return null;
         if (Personal(text) is not null) return null;
+        var items = Count(text, @"(?:^|\n)\s*(?:[-–•*]\s*)?(?!I\b)(?:[A-Z][a-z]+ed|Led|Built|Wrote|Won|Ran|Made|Taught|Cut|Drew|Held|Familiar (?:with|to)|Proficient in|Skilled in|Responsible for|Know)\b[^\n]{8,}");
+        var heads = Count(text, @"(?:^|\n)\s*(?:education|(?:work |internship |project |research )?experiences?|projects?|(?:technical |language )?skills?|awards?(?: and honou?rs)?|honou?rs|certificates?|languages?)\s*:?\s*(?=\n|$)") + Count(text, @"\b(?:GPA|B\.?(?:Eng|Sc|A)\b|M\.?(?:Eng|Sc)\b|Bachelor of|Master of|CET-?[46]|IELTS|TOEFL)\b");
+        if (items >= 2 && heads >= 1 || items >= 3 || heads >= 3) return (WritingMode.Job, 4);
         var scores = new Dictionary<WritingMode, int>
         {
             [WritingMode.Academic] = Math.Min(3, Count(text, @"\\(?:cite|ref|section|begin)|\bet al\.|\[\d+\]|\(\w+,? \d{4}\)")) * 2 + Math.Min(4, Count(text, @"\b(?:we propose|in this (?:paper|study|article)|our (?:results|findings|method|model|experiments)|hypothes[ie]s|p\s?[<=]\s?0?\.\d+|statistically significant|previous (?:studies|work|research)|literature|methodology|dataset|baseline|estimator|regression|theorem|participants were|state-of-the-art)\b")) + (Count(text, @"^\s*(?:Abstract|Introduction|Methods?|Results|Discussion|References)\s*$|\babstract\b[:.—-]") > 0 ? 2 : 0),

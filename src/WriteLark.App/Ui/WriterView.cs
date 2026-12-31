@@ -81,8 +81,15 @@ public sealed class WriterView : Grid
         static string Short(string s) { s = s.Trim(); return s.Length > 60 ? s[..60] + "…" : s; }
     }
 
-    private void FixAll()
+    /// <summary>Clicked before the check is through: wait for it, then correct.</summary>
+    private async void FixAll()
     {
+        if (Editor.Pending && Editor.Text.Trim().Length > 0)
+        {
+            var text = Editor.Text; Back(); _side.Children.Insert(0, Make.Label("正在检查，马上就改…", 14, Make.Text1, true).Gap(bottom: 8)); _ = Editor.CheckAsync();
+            for (var n = 0; n < 150 && Editor.Pending; n++) await Task.Delay(100);
+            if (Editor.Text != text) return;
+        }
         var items = Editor.Issues.Where(i => i.Kind != IssueKind.Style && !i.Unsure && i.Fixes.Count > 0).Select(i => (i, i.Fixes[0])).ToList(); if (items.Count == 0) return;
         Editor.Apply(items); Editor.Box.Focus();
     }
