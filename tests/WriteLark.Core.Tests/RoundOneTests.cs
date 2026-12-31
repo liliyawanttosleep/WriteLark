@@ -87,6 +87,11 @@ public class RoundOneTests
         Assert.DoesNotContain("I → you", TextTools.Judged("I'm sorry I can't come tomorrow.", "sorry, I can't make it tomorrow! hope you have fun"));
     }
 
+    [Fact] public void Before_a_day_is_not_by_that_day()
+    {
+        Assert.NotEmpty(TextTools.Judged("The rent must be paid before 5 May.", "The rent must be paid by 5 May.")); Assert.Empty(TextTools.Judged("The rent must be paid before 5 May.", "The rent must be paid prior to 5 May."));
+    }
+
     [Fact] public void The_conclusion_goes_last()
     {
         string[] p = ["Nowadays many students miss lectures.", "In conclusion, record them.", "Firstly, they help.", "However, some disagree."]; var roles = new Dictionary<int, string> { [0] = "开头", [1] = "结论", [2] = "论点", [3] = "反方" };

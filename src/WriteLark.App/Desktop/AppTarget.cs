@@ -10,7 +10,7 @@ namespace WriteLark.App.Desktop;
 /// <summary>Text fields of other programs through UI Automation. Fields that do not tell their text positions are left to the hotkey.</summary>
 public sealed class AppTarget : ITarget
 {
-    private const int MaxLength = 20_000;
+    private const int MaxLength = 60_000;
     // Browsers have the extension. In the others a check would be wrong (code, commands, tables) or unwelcome (passwords).
     private static readonly HashSet<string> Never = new(["chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "iexplore", "Code", "Cursor", "devenv", "rider64", "idea64", "pycharm64", "webstorm64", "clion64", "goland64", "sublime_text", "notepad++", "WindowsTerminal", "OpenConsole", "conhost", "cmd", "powershell", "pwsh", "mintty", "putty", "EXCEL", "explorer", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost", "LockApp", "LogonUI", "CredentialUIBroker", "consent", "KeePass", "KeePassXC", "1Password", "Bitwarden", "mstsc", "regedit", "mmc", "Taskmgr", "matlab", "Rgui", "rstudio", "VsDebugConsole"], StringComparer.OrdinalIgnoreCase);
     private readonly AutomationElement _element; private readonly TextPattern _text; private readonly nint _native; private readonly string _class;

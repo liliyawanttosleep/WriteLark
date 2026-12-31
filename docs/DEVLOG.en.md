@@ -2,6 +2,22 @@
 
 Chinese version: `DEVLOG.zh-CN.md`. Newest first. Structure and commands: `../AGENTS.md`.
 
+## 2026-12-31 — Round two finished: changes after roles 7–10
+
+Scores: 7 business 66 (round one 67), 8 job seeker 77 (76), 9 chat 70 (73), 10 power user 74 (75). Mean of all ten 71.6, round one 71.2; nobody reached 90 and there is no clear progress. Every round uses new agents and new texts; roles 8–10 of round one already had an improved version and the package changed during round two, so the rounds are not strictly comparable. The changes below came after the scores.
+
+- **Underlines in the editor were misplaced** from about the fifth line break: WPF counts line breaks differently in line numbers and character positions. Only character positions are used now.
+- **Rewrites that change the meaning**: "before 5 May" to "by 5 May", "I" to "you", asking a colleague to visiting them, a hope to a promise are now retried, left as written or reported.
+- **What to write next**: experience and reasons nobody mentioned become [blanks]; it does not contradict a price already given; no figures in the Chinese that the English lacks.
+- **False alarms**: the end of an unfinished sentence is not judged; contractions and "Thanks" are marked from 74 instead of 60–65; "Fingers crossed", "hit target", "In my third year I", stretched words and chat abbreviations are left alone.
+- **A spelling hint vanished** ("Intership"): long words that lack one letter stay marked.
+- New rules: dont → doesn't (also after nouns and names), didnt went, arrive to, have been ... last, comply to, control the invoice, actual price list, until Friday, "As a customer, we", some dangling modifiers, the batch ... were, Lead → Led in resumes.
+- Messages to recruiters count as job texts; "correct all" says so when nothing must be changed; a chat message that begins like the last one keeps its skipped words; the limit for long texts in other programs is 60,000 characters instead of 20,000 (not tried with a long text yet).
+
+Tests (packaged program, unpacked7): units 134 + 16, browser 16/16, Word and other programs 24/24. Corpus: own 131/133 with 0/64 false alarms, roles 19/21 with 0/17, heldout 154/160 with 1/140, blind 145/150 with 0/150 (one detection less in each of the last two).
+
+Still open: ignored words are hinted again after a restart (the card says so now); undo of typing takes back too much; a closed site still sends its text to the local program; "more concise" shortens little; the overall review is thin.
+
 ## 2026-12-31 — Round two: changes after roles 4–6
 
 Scores: 4 professor 74 (round one 72), 5 writer 67 (67), 6 office worker 75 (68).

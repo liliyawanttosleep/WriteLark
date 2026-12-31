@@ -38,5 +38,6 @@ powershell -File tools/publish.ps1 -Zip         # publish/WriteLark and the zip
 - llama-server options change between versions; a failed start is explained in `data/log.txt` ("model did not start").
 - The 4B model follows plain wording and examples better than rules. Ask for Chinese in Chinese.
 - Word: positions count hidden field codes, the text does not (`WordTarget.Clean`). COM objects must be released or Word stays in memory after closing.
+- WPF `TextBox` line numbers drift from character positions after line breaks; place things with `GetRectFromCharacterIndex` only.
 - WPF's `TextPatternRange.Move` makes an empty range one character long; move the endpoints instead.
 - Windows on the invisible desktop do not paint and get no input: key presses and the look of the underlines have to be checked by a person.

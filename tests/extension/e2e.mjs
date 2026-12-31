@@ -45,7 +45,7 @@ try {
     b.sent.length = 0; for (const id of ['password', 'card', 'mail', 'q', 'code']) { await p.clickOn('#' + id); await p.type('He go home yesterdy'); } await sleep(700); assert.equal(b.sent.filter(m => m.type === 'check').length, 0);
   });
   await test('ignore, dictionary, unheeded words', 'fields.html', async p => {
-    await p.clickOn('#area'); await p.type('This is soooper and a wierdo zorbly thing. '); await sleep(1300); const n = (await p.drawn()).filter(e => e.tag === 'i').length; assert.ok(n >= 2, String(n)); await p.hover('i', 0); await p.wait('card'); await p.click('button', '忽略'); await lines(p, n - 1); await p.type('Soooper good. '); await sleep(1500); assert.equal((await p.drawn()).filter(e => e.tag === 'i').length, n - 1);
+    await p.clickOn('#area'); await p.type('This is skool and a wierdo zorbly thing. '); await sleep(1300); const n = (await p.drawn()).filter(e => e.tag === 'i').length; assert.ok(n >= 2, String(n)); await p.hover('i', 0); await p.wait('card'); await p.click('button', '忽略'); await lines(p, n - 1); await p.type('Skool good. '); await sleep(1500); assert.equal((await p.drawn()).filter(e => e.tag === 'i').length, n - 1);
   });
   await test('Chinese input: nothing happens before the text is committed', 'fields.html', async p => {
     await p.clickOn('#area'); b.sent.length = 0; for (const t of ['n', 'ni', 'nih', 'niha']) { await p.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length }); await sleep(150); } await sleep(500); assert.equal(b.sent.filter(m => m.type === 'check').length, 0); await p.send('Input.insertText', { text: '你好' }); await p.type(' he go home. '); await sleep(1400); await lines(p, 1); assert.match(await value(p, 'area'), /^你好 he go home/);

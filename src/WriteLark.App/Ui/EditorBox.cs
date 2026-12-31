@@ -182,8 +182,9 @@ public sealed class EditorBox : Grid
     public void Open(Issue i, bool byKey = false)
     {
         if (i.End > Box.Text.Length) return;
-        var line = Box.GetLineIndexFromCharacterIndex(i.Start); if (line >= 0 && (line < Box.GetFirstVisibleLineIndex() || line > Box.GetLastVisibleLineIndex())) { Box.ScrollToLine(line); Box.UpdateLayout(); }
-        var r = Box.GetRectFromCharacterIndex(i.Start); if (r.IsEmpty) return;
+        var r = Box.GetRectFromCharacterIndex(i.Start);
+        if (!r.IsEmpty && (r.Y < 0 || r.Bottom > Box.ActualHeight)) { Box.ScrollToVerticalOffset(Math.Max(0, Box.VerticalOffset + r.Y - Box.ActualHeight / 3)); Box.UpdateLayout(); r = Box.GetRectFromCharacterIndex(i.Start); }
+        if (r.IsEmpty) return;
         var all = Issues.OrderBy(x => x.Start).ToList(); var at = all.FindIndex(x => x.Start == i.Start);
         _card.Show(i, all.Count > 1 && at >= 0 ? $"{at + 1} / {all.Count}" : ""); _byKey = byKey;
         _popup.HorizontalOffset = r.X - 8; _popup.VerticalOffset = r.Bottom - 2; _popup.IsOpen = true; _leave.Stop();
@@ -217,7 +218,8 @@ public sealed class EditorBox : Grid
         {
             var box = owner.Box; if (!box.IsLoaded || ActualHeight < 1) return; var text = box.Text;
             int first = box.GetFirstVisibleLineIndex(), last = box.GetLastVisibleLineIndex(); if (first < 0 || last < 0) return;
-            var from = box.GetCharacterIndexFromLineIndex(first); var to = box.GetCharacterIndexFromLineIndex(last) + box.GetLineLength(last);
+            // WPF counts line breaks differently in its line numbers and in its characters: line numbers only say roughly what is visible, places come from the characters.
+            var slack = 2 * last + 200; var from = box.GetCharacterIndexFromLineIndex(first) - slack; var to = box.GetCharacterIndexFromLineIndex(last) + box.GetLineLength(last) + slack;
             foreach (var i in owner.Issues)
             {
                 if (i.End < from || i.Start > to || i.End > text.Length || !owner.Visible(i)) continue;
@@ -225,10 +227,13 @@ public sealed class EditorBox : Grid
                 var end = Math.Max(i.End, i.Start + 1);
                 for (var k = i.Start; k < end;)
                 {   // one piece per line
-                    var line = box.GetLineIndexFromCharacterIndex(k); var stop = Math.Min(end, box.GetCharacterIndexFromLineIndex(line) + box.GetLineLength(line));
-                    var l = box.GetRectFromCharacterIndex(k); var r = box.GetRectFromCharacterIndex(Math.Min(stop, text.Length)); var x2 = r.Y == l.Y ? r.X : box.GetRectFromCharacterIndex(stop - 1, true).X;
-                    if (!l.IsEmpty) Wave(dc, pen, l.X, Math.Max(x2, l.X + 5), l.Bottom - 3);
-                    if (stop <= k) break; k = stop;
+                    var l = box.GetRectFromCharacterIndex(k); if (l.IsEmpty) break;
+                    if (l.Bottom < 0 || l.Y > ActualHeight) { if (l.Y > ActualHeight) break; }
+                    int stop = k + 1, high = end;       // the last character on the same line
+                    while (stop < high) { var mid = (stop + high + 1) / 2; if (Math.Abs(box.GetRectFromCharacterIndex(mid - 1).Y - l.Y) < 1) stop = mid; else high = mid - 1; }
+                    var x2 = box.GetRectFromCharacterIndex(stop - 1, true).X;
+                    if (l.Bottom >= 0) Wave(dc, pen, l.X, Math.Max(x2, l.X + 5), l.Bottom - 3);
+                    k = stop;
                 }
             }
             if (owner._ghost.Length > 0 && owner._ghostAt <= text.Length)

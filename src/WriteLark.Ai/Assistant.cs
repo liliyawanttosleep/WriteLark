@@ -110,7 +110,7 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
         var (stronger, hedge) = TextTools.Shifted(before, after); foreach (var w in stronger) found.Add("too strong: " + w); if (hedge || HedgeOf(before, after).Less) found.Add("the uncertainty (may, might, seems, probably) is gone");
         if (HedgeOf(before, after).More is { Length: > 0 } more && goal is not "polite") found.Add("too weak: " + more);
         foreach (var w in Regex.Matches(after, @"\b(?:msg|btw|thx|pls|u|ur|gonna|wanna|i|i'll|i'm|i've)\b").Select(m => m.Value).Distinct()) if (goal is not "natural" && !Regex.IsMatch(before, @"\b" + Regex.Escape(w) + @"\b")) { found.Add("no slang that was not there: " + w); bad++; break; }
-        foreach (var j in TextTools.Judged(before, after)) { found.Add("verdict: " + j); if (j == "I → you") bad++; }
+        foreach (var j in TextTools.Judged(before, after)) { found.Add("verdict: " + j); if (j.Contains('→')) bad++; }
         if (!before.Contains('\\') && after.Contains('\\') || before.Count(c => c == '$') != after.Count(c => c == '$')) { found.Add("no LaTeX that was not there"); bad++; }
         return (found, bad);
     }
