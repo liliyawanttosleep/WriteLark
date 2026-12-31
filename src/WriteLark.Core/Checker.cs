@@ -23,6 +23,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
     private readonly EslRules _esl = new(book);
     private readonly StyleRules _style = new();
     private readonly ConcurrentDictionary<string, List<Issue>> _paragraphs = new(), _sentences = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _read = new();          // what the model made of each sentence
     private readonly SemaphoreSlim _parallel = new(2);
 
     /// <summary>The user's own words; replaced as a whole when the settings change.</summary>
@@ -98,6 +99,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         if (TextTools.IsCjk(old[0]) || book.Find(old) is { } e && (e.Rank > 0 || e.Lemma.Length > 0 && book.Find(e.Lemma)?.Forms.Values.Contains(e.Word, StringComparer.OrdinalIgnoreCase) == true)) return null;   // British spellings, technical words
         if (char.IsUpper(old[0]) && !AtSentenceStart(text, l.Start) && !(old.Length >= 8 && l.Fixes.Any(f => char.IsUpper(f[0]) && Edits.Distance(f, old) <= 2 && book.Find(f) is not null))) return null;                                           // names
         if (char.IsUpper(old[0]) && !l.Fixes.Any(f => Edits.Distance(f.ToLowerInvariant(), old.ToLowerInvariant()) <= 2 && book.Find(f) is { Rank: > 0 and < 12000 })) return null;
+        if (Regex.Match(old, @"^(\w+)['’](?:ve|d|ll|re|s)$") is { Success: true } c && (book.Find(c.Groups[1].Value) is not null || c.Groups[1].Length < 4)) return null;                     // how've, cc'd, Mum'll
         if (old.Contains('-') && old.Split('-').All(w => w.Length < 2 || book.Find(w) is not null)) return null;
         var fixes = l.Fixes.Where(f => char.IsUpper(old[0]) || !char.IsUpper(f[0]) || f.Contains('\'') || l.Fixes.All(x => char.IsUpper(x[0]))).Where(f => !l.Fixes.Any(o => f == o + "s" || f == o + "'s")).Select(f => TextTools.MatchCase(old, f)).Distinct()
             .OrderBy(f => Edits.Distance(f.ToLowerInvariant(), old.ToLowerInvariant()) + (book.Find(f) is { Rank: > 0 } r ? Math.Log10(r.Rank) / 3 : 2)).Take(3);
@@ -142,6 +144,9 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
                 else if (other.Kind != IssueKind.Spelling) result[at] = d;
                 else if (d.Start <= other.Start && d.End >= other.End) result[at] = d with { Kind = IssueKind.Spelling, Rule = "spelling", Why = d.Why == "拼写错误" ? d.Why : "拼写和语法：" + d.Why };
             }
+            // A rare word that the model left as it is, and that no common word resembles closely, is a name or jargon and not a slip.
+            if (_read.TryGetValue(text.Substring(s.Start, s.Length), out var after))
+                result.RemoveAll(x => x.Source == "harper" && x.Kind == IssueKind.Spelling && x.Start >= s.Start && x.End <= s.End && Regex.IsMatch(after, $@"(?<!\w){Regex.Escape(x.Original)}(?!\w)") && !x.Fixes.Any(f => book.Find(f.Text) is { Rank: > 0 and < 9000 } && Edits.Distance(f.Text.ToLowerInvariant(), x.Original.ToLowerInvariant()) <= (x.Original.Length > 5 ? 1 : 0)));
             // Where the model read the sentence and saw nothing wrong, Harper's grammar guesses are dropped.
             result.RemoveAll(x => x.Source == "harper" && x.Kind != IssueKind.Spelling && x.Start >= s.Start && x.End <= s.End && x.Rule is not ("repeat" or "capital"));
         }
@@ -152,8 +157,8 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
     {
         if (_sentences.TryGetValue(sentence, out var known)) return known;
         if (await corrector!.CorrectAsync(sentence, ct).ConfigureAwait(false) is not { } better) return null;
-        if (_sentences.Count > 5000) _sentences.Clear();
-        return _sentences[sentence] = FromModel(sentence, better);
+        if (_sentences.Count > 5000) { _sentences.Clear(); _read.Clear(); }
+        _read[sentence] = better; return _sentences[sentence] = FromModel(sentence, better);
     }
 
     /// <summary>Accepts only small corrections. A model that starts to rewrite, or touches numbers or LaTeX, is ignored.</summary>

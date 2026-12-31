@@ -75,6 +75,10 @@ export class Browser {
         await this.send('Runtime.runIfWaitingForDebugger', {}, sessionId);
       })().catch(quiet);
     } else if (m.method === 'Target.detachedFromTarget') this.#sessions.delete(p.sessionId);
+    else if (m.method === 'Fetch.requestPaused') {
+      const f = path.join(this.folder, path.basename(new URL(p.request.url).pathname) || 'index.html'), found = fs.existsSync(f) && fs.statSync(f).isFile();
+      void this.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: found ? 200 : 404, responseHeaders: [{ name: 'Content-Type', value: f.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8' }], body: found ? fs.readFileSync(f).toString('base64') : '' }, m.sessionId).catch(quiet);
+    }
     else if (m.method === 'Target.targetInfoChanged') { for (const s of this.#sessions.values()) if (s.targetId === p.targetInfo.targetId) Object.assign(s, p.targetInfo); }
     else if (m.method === 'Runtime.exceptionThrown') this.errors.push(p.exceptionDetails.exception?.description ?? p.exceptionDetails.text);
     else if (m.method === 'Runtime.consoleAPICalled' && p.type === 'error') this.errors.push(p.args.map(a => a.value ?? a.description).join(' '));
@@ -86,6 +90,11 @@ export class Browser {
   get worker() { return [...this.#sessions.values()].find(s => s.type === 'service_worker' && s.url.startsWith(ORIGIN) && s.ready); }
   async evaluate(session, expression) { const r = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, session.id); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; }
   async open(url) { const { targetId } = await this.send('Target.createTarget', { url }), session = await until('page', () => [...this.#sessions.values()].find(s => s.targetId === targetId)); await until('page loaded', async () => await this.evaluate(session, 'document.readyState') === 'complete' && session.url !== 'about:blank'); await sleep(120); return new Page(this, session); }
+  /** A page of the folder under any https address. Nothing goes to the network: every request of the tab is answered from the folder. */
+  async openAs(host, file, folder) {
+    this.folder = folder; const { targetId } = await this.send('Target.createTarget', { url: 'about:blank' }), session = await until('page', () => [...this.#sessions.values()].find(s => s.targetId === targetId)), page = new Page(this, session);
+    await page.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] }); await page.send('Page.navigate', { url: `https://${host}/${file}` }); await until('page loaded', async () => await page.eval('location.protocol + document.readyState') === 'https:complete'); await sleep(150); return page;
+  }
   async stop() { this.hosts.stop(); const closed = new Promise(done => this.#child.once('exit', done)); await Promise.race([this.send('Browser.close').catch(() => {}), sleep(1500)]); await Promise.race([closed, sleep(6000)]); if (this.#child.exitCode === null) this.#child.kill(); }
 }
 

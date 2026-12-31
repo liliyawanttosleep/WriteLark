@@ -235,6 +235,7 @@
   document.addEventListener('compositionstart', () => { composing = true; ghost = ''; if (field) draw(); }, true);
   document.addEventListener('compositionend', () => { composing = false; if (field) setTimeout(() => field && changed(), 0); }, true);
   document.addEventListener('selectionchange', () => { if (!field || busy) return; if (ghost && T.caret(field, doc) !== ghostAt) { ghost = ''; draw(); } if (!bar.hidden) { const s = T.selected(field, doc); if (!s || s[0] === s[1]) bar.hidden = true; } });
+  document.addEventListener('keyup', e => { if (field && (e.key === 'Shift' || e.shiftKey && /^(Arrow|Home|End)/.test(e.key) || e.ctrlKey && e.key === 'a')) { clearTimeout(barTimer); barTimer = setTimeout(offerBar, 450); } }, true);
   document.addEventListener('mouseup', e => { if (field && e.target !== host) { clearTimeout(barTimer); barTimer = setTimeout(offerBar, 180); } }, true);
   document.addEventListener('mousemove', e => {
     if (!places.length || e.buttons || e.target === host) return; const hit = places.find(p => p.rects.some(r => e.clientX >= r.left - 1 && e.clientX <= r.right + 1 && e.clientY >= r.top && e.clientY <= r.bottom + 3));

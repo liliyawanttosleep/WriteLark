@@ -84,6 +84,11 @@ public static partial class Edits
 
     private static readonly HashSet<string> Articles = ["a", "an", "the"];
     private static readonly HashSet<string> Prepositions = [.. "in on at to for of with by from about into onto over under between among through during against within without as than off out up".Split(' ')];
+    private static readonly (HashSet<string> Words, string Why)[] Pronouns =
+    [
+        (["my", "your", "his", "its", "our", "their"], "后面有名词，要用表示“……的”的形式"), (["i", "you", "he", "she", "it", "we", "they"], "作主语，要用主格代词"), (["me", "him", "her", "us", "them"], "在动词或介词后面，要用宾格代词"),
+        (["mine", "yours", "hers", "ours", "theirs"], "后面没有名词，要用 mine / yours 这类形式"), (["myself", "yourself", "himself", "herself", "itself", "ourselves", "yourselves", "themselves"], "指回主语自己，要用反身代词"),
+    ];
     private static readonly HashSet<string> Be = ["am", "is", "are", "was", "were", "be", "been", "being"];
     private static readonly HashSet<string> Aux = [.. "do does did have has had will would can could should".Split(' ')];
 
@@ -103,13 +108,14 @@ public static partial class Edits
         if (gone.Count == 1 && came.Count == 1)
         {
             string o = gone[0], n = came[0]; var eo = book.Find(o); var en = book.Find(n);
+            foreach (var (set, why) in Pronouns) if (set.Contains(n) && Pronouns.Any(p => p.Words.Contains(o))) return (IssueKind.Grammar, "pronoun", set.Contains(o) ? "代词要和它指代的人或物一致" : why);
             if (Be.Contains(o) && Be.Contains(n)) return (IssueKind.Grammar, "agreement", n is "was" or "were" && o is "is" or "are" or "am" ? "时态：这里说的是过去的事" : "be 动词要和主语的单复数一致");
             string lo = book.BaseOf(o), ln = book.BaseOf(n);
             if (eo is null && !o.Contains('\'')) return (IssueKind.Spelling, "spelling", "拼写错误");
             if (lo == ln || lo == n || ln == o)
             {
                 var root = book.Find(lo == n ? n : ln); char kind = ' ';
-                if (root is not null) foreach (var (k, f) in root.Forms) if (f == n && k is '3' or 's' or 'p' or 'd' or 'i') { if (f == n) { kind = k; if (k != 's' || root.Is('n') && !root.Is('v')) break; } }
+                if (root is not null) foreach (var (k, f) in root.Forms) if (f == n && k is '3' or 's' or 'p' or 'd' or 'i' or 'r' or 't') { if (f == n) { kind = k; if (k != 's' || root.Is('n') && !root.Is('v')) break; } }
                 if (n == root?.Word.ToLowerInvariant())
                     return root.Forms.GetValueOrDefault('s') == o && root.Is('n') && !root.Is('v') ? (IssueKind.Grammar, "number", "这里用名词单数") : (IssueKind.Grammar, "verb-form", "这里用原形");
                 if (kind is '3' or 's' && en is not null && en.Is('n') != en.Is('v')) kind = en.Is('n') ? 's' : '3';
@@ -120,6 +126,8 @@ public static partial class Edits
                     'p' => (IssueKind.Grammar, "tense", "时态：这里用过去式"),
                     'd' => (IssueKind.Grammar, "tense", "这里用过去分词"),
                     'i' => (IssueKind.Grammar, "verb-form", "这里用动词的 -ing 形式"),
+                    'r' => (IssueKind.Grammar, "comparison", "两者相比，用比较级"),
+                    't' => (IssueKind.Grammar, "comparison", "三者以上，用最高级"),
                     _ => (IssueKind.Grammar, "word-form", "词形不对")
                 };
             }

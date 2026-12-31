@@ -183,3 +183,10 @@ public class SlowModelTests
         for (var k = 0; k < 15; k++) m.Took(120); Slow(); Assert.False(m.TooSlowForTyping);          // a few slow ones among many fast ones do not count
     }
 }
+
+public class ReasonTests
+{
+    [Theory]
+    [InlineData("you", "your", "……的")] [InlineData("me", "I", "主格")] [InlineData("he", "him", "宾格")] [InlineData("my", "mine", "mine")] [InlineData("good", "better", "比较级")] [InlineData("goes", "go", "原形")]
+    public void Reasons_name_the_rule(string wrong, string right, string part) => Assert.Contains(part, Edits.Explain(wrong, right, Repo.Book).Why);
+}

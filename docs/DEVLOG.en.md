@@ -5,6 +5,7 @@ Chinese version: `DEVLOG.zh-CN.md`. Newest first. Structure and commands: `../AG
 ## 2026-12-31 — 0.1.0 candidate
 
 **Works and was tested**
+- Blind test (150 wrong and 150 correct sentences by an independent author, first run): 129 found, 126 with the right correction, 7 false alarms. The gaps (Chinese word pairs, unknown names and jargon) were then closed with general rules: 146, 144 and 1, no longer blind.
 - Checking: spelling and grammar with Harper and own rules, then the local Qwen3-4B. On the own corpus (133 errors, 64 correct sentences) 131 found, 127 with the right correction, no false alarm; on the second set (160 / 140) 157, 155, none. The second set was used for tuning, so these are not blind numbers. Median 110–160 ms per sentence on an RTX 5070 Ti Laptop.
 - Browser: text areas, single lines, rich editors, shadow roots, Chinese input, completion, rewriting, selection bar, undo, program closed and back. 12 of 12 tests with the published package. No task over 50 ms while typing in a long text.
 - Word 2021: underline positions, corrections that keep the format, tracked changes, tables, links, scrolling, zoom, completion, panel, one undo, Word closes cleanly. Typing speed the same with and without WriteLark. 10 of 10.

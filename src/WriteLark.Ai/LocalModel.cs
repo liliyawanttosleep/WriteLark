@@ -37,6 +37,8 @@ public sealed class LocalModel : ISentenceCorrector, IAsyncDisposable
         _idle = new Timer(_ => { if (_process is not null && Interlocked.Read(ref _busy) == 0 && (Environment.TickCount64 - Interlocked.Read(ref _used) > IdleMinutes * 60_000L || SecondChance(Environment.TickCount64))) _ = StopAsync(); }, null, 30_000, 30_000);
     }
 
+    /// <summary>Address of a model program on this computer to use instead of starting one.</summary>
+    public string? Shared { get; init; }
     public int IdleMinutes { get; set; } = 10;
     public bool Enabled { get; set; } = true;
     public LocalState State { get; private set; } = LocalState.Off;
@@ -76,14 +78,20 @@ public sealed class LocalModel : ISentenceCorrector, IAsyncDisposable
     {
         Interlocked.Exchange(ref _used, Environment.TickCount64);
         if (!Enabled) return false;
-        if (State == LocalState.Ready && _process is { HasExited: false }) return true;
+        if (State == LocalState.Ready && (Shared is not null || _process is { HasExited: false })) return true;
         await _start.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (State == LocalState.Ready && _process is { HasExited: false }) return true;
-            if (!Installed) { Set(LocalState.NotInstalled); _retryAfter = DateTime.UtcNow.AddSeconds(20); return false; }
+            if (State == LocalState.Ready && (Shared is not null || _process is { HasExited: false })) return true;
+            if (Shared is null && !Installed) { Set(LocalState.NotInstalled); _retryAfter = DateTime.UtcNow.AddSeconds(20); return false; }
             Set(LocalState.Loading);
             Kill();
+            if (Shared is { } at)          // for tests: several trial copies use one model program that is already running
+            {
+                _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "trial"); _base = at;
+                try { using var r = await _http.GetAsync(_base + "/health", ct).ConfigureAwait(false); if (r.IsSuccessStatusCode) { Set(LocalState.Ready); return true; } } catch (HttpRequestException) { }
+                Failure = "shared model does not answer"; _retryAfter = DateTime.UtcNow.AddSeconds(20); Set(LocalState.Failed); return false;
+            }
             int port; using (var l = new TcpListener(IPAddress.Loopback, 0)) { l.Start(); port = ((IPEndPoint)l.LocalEndpoint).Port; }
             var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
             var info = new ProcessStartInfo(_server) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true, WorkingDirectory = Path.GetDirectoryName(_server)! };

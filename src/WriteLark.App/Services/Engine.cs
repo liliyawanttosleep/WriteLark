@@ -31,7 +31,7 @@ public sealed class Engine : IAsyncDisposable
         _harper = new HarperClient(paths.Harper, ChildProcesses.Add);
         Book = new WordBook(paths.Dictionary);
         Models = new ModelStore(paths, settings);
-        Local = new LocalModel(paths.Llama, () => Models.File) { Enabled = settings.Current.Deep || settings.Current.Completion, IdleMinutes = settings.Current.ModelIdleMinutes };
+        Local = new LocalModel(paths.Llama, () => Models.File) { Shared = App.IsTrial && Environment.GetEnvironmentVariable("WRITELARK_TRIAL_MODEL") is { Length: > 0 } at && at.StartsWith("http://127.0.0.1:", StringComparison.Ordinal) ? at : null, Enabled = settings.Current.Deep || settings.Current.Completion, IdleMinutes = settings.Current.ModelIdleMinutes };
         Checker = new Checker(_harper, Book, new SkipTracker(), Local, File.ReadAllText(paths.ExtraWords).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) { Personal = Words(settings.Current) };
         Assistant = new Assistant(Local, Cloud, settings.Cloud);
         settings.Changed += (a, b) =>
