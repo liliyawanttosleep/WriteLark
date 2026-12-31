@@ -73,7 +73,10 @@ public static partial class Edits
         int a = 0, max = Math.Min(before.Length, after.Length); while (a < max && before[a] == after[a]) a++;
         int b = 0; while (b < max - a && before[^(b + 1)] == after[^(b + 1)]) b++;
         var end = before.Length - b; var shift = after.Length - before.Length;
-        return issues.Where(i => i.End <= a || i.Start >= end).Select(i => i.Start >= end ? i with { Start = i.Start + shift } : i).ToList();
+        // "answer" that became "answers" is another word, although the change came after its last letter.
+        bool Whole(int start, int length) => length == 0 || !(start + length < after.Length && Letter(after[start + length]) && Letter(after[start + length - 1])) && !(start > 0 && Letter(after[start - 1]) && Letter(after[start]));
+        static bool Letter(char c) => char.IsLetterOrDigit(c);
+        return issues.Where(i => i.End < a || i.Start > end || i.End == a && Whole(i.Start, i.Length) || i.Start == end && Whole(i.Start + shift, i.Length)).Select(i => i.Start >= end ? i with { Start = i.Start + shift } : i).ToList();
     }
 
     public static string Apply(string text, IEnumerable<Edit> edits)
@@ -93,6 +96,8 @@ public static partial class Edits
     private static readonly HashSet<string> Aux = [.. "do does did have has had will would can could should".Split(' ')];
 
     /// <summary>Kind, rule id and a one-line Chinese reason for a correction made by a model.</summary>
+    public static bool IsVerbRule(string rule) => rule is "agreement" or "tense" or "verb-form";
+
     public static (IssueKind Kind, string Rule, string Why) Explain(string old, string neu, WordBook book)
     {
         static string[] W(string s) => Regex.Matches(s, @"[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*").Select(m => m.Value).ToArray();

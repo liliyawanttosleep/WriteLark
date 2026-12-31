@@ -79,23 +79,23 @@ public sealed class EditorBox : Grid
     /// <summary>The text changed and its check has not finished.</summary>
     public bool Pending { get; private set; }
 
-    public async Task CheckAsync()
+    /// <param name="asked">By a click: also when checking while typing is switched off.</param>
+    public async Task CheckAsync(bool asked = false)
     {
         if (_composing) { _checkSoon.Start(); return; }
         _checking.Cancel(); _checking = new(); var ct = _checking.Token; var text = Box.Text;
-        if (!_engine.Active(Context)) { Pending = false; Issues = []; Result = null; _layer.InvalidateVisual(); Checked?.Invoke(); return; }
+        if (!asked && !_engine.Active(Context)) { Pending = false; Issues = []; Result = null; _layer.InvalidateVisual(); Checked?.Invoke(); return; }
         try
         {
             for (var turn = 0; turn < 400; turn++)
             {
-                var deep = turn > 0;
-                if (deep && !_engine.Settings.Current.Deep) break;
+                var deep = turn > 0 && _engine.Settings.Current.Deep;
                 var context = Context with { DocId = DocId, Caret = Box.CaretIndex }; var r = await Task.Run(() => _engine.CheckAsync(text, context, deep, ct), ct);
                 if (ct.IsCancellationRequested || Box.Text != text) return;
                 // The quick look must not make known findings of the thorough one flicker.
-                Issues = deep && !r.More || !r.DeepAvailable ? r.Issues : [.. r.Issues, .. Issues.Where(o => o.Source == "model" && o.End <= text.Length && text.Substring(o.Start, o.Length) == o.Original && !r.Issues.Any(o.Overlaps))];
+                Issues = !r.More && (deep || !r.DeepAvailable) ? r.Issues : [.. r.Issues, .. Issues.Where(o => o.Source == "model" && o.End <= text.Length && text.Substring(o.Start, o.Length) == o.Original && !r.Issues.Any(o.Overlaps))];
                 Result = r; _layer.InvalidateVisual(); Checked?.Invoke();
-                if (!r.DeepAvailable || deep && !r.More) break;
+                if (!r.More && (deep || !r.DeepAvailable || !_engine.Settings.Current.Deep)) break;
             }
             Pending = false; Checked?.Invoke();
             // Words still being typed were left out: draw them once the user pauses.
@@ -139,6 +139,9 @@ public sealed class EditorBox : Grid
     /// <summary>Replaces places in one step that a single Ctrl+Z takes back.</summary>
     public void Apply(IReadOnlyList<(Issue Issue, Fix Fix)> items)
     {
+        // A second click on the same button must find nothing to do: only hints that are still there count, and a used one is gone at once.
+        items = items.Where(x => Issues.Any(i => i.Start == x.Issue.Start && i.Original == x.Issue.Original)).ToList(); if (items.Count == 0) return;
+        Issues = Issues.Where(i => !items.Any(x => x.Issue.Start == i.Start && x.Issue.Original == i.Original)).ToList();
         // The writer goes on where they were, not at the corrected word.
         var caret = Box.CaretIndex; _applying = true; Box.BeginChange();
         try
@@ -151,11 +154,12 @@ public sealed class EditorBox : Grid
             Box.Select(Math.Clamp(caret, 0, Box.Text.Length), 0);
         }
         finally { Box.EndChange(); _applying = false; }
+        Checked?.Invoke();
     }
 
     public void ReplaceAll(int start, int length, string text)
     {
-        _applying = true; Box.BeginChange(); try { Box.Select(start, length); Box.SelectedText = text; Box.Select(start, text.Length); } finally { Box.EndChange(); _applying = false; }
+        _applying = true; Box.BeginChange(); try { Box.Select(start, length); Box.SelectedText = text; Box.Select(start + text.Length, 0); } finally { Box.EndChange(); _applying = false; }
         Box.Focus();
     }
 

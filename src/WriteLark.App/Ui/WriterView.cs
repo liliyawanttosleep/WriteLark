@@ -61,7 +61,7 @@ public sealed class WriterView : Grid
         if (Editor.Text.Trim().Length == 0) { _side.Children.Add(Make.Label("在左边写或粘贴英文，停顿一下就会检查。", 14, Make.Text2)); _side.Children.Add(Make.Label("红线是拼写，蓝线是语法，紫线是风格。灰色文字是续写建议，按 Tab 接受。", 13, Make.Text3).Gap(top: 8)); }
         else
         {
-            _side.Children.Add(Make.Label(list.Count == 0 ? "暂时没有发现问题" : $"{list.Count} 处建议", 15, Make.Text1, true).Gap(bottom: 8));
+            _side.Children.Add(Make.Label(list.Count == 0 ? !_engine.Active(Editor.Context) && Editor.Result is null ? "边写边检查已关闭，点“一键修正”会检查一次" : "暂时没有发现问题" : $"{list.Count} 处建议", 15, Make.Text1, true).Gap(bottom: 8));
             foreach (var i in list.Take(60)) _side.Children.Add(Item(i));
             if (list.Count > 60) _side.Children.Add(Make.Label($"还有 {list.Count - 60} 处，改完前面的会继续列出", 12, Make.Text3));
             if (Editor.Result is { Tips.Count: > 0 } r) { _side.Children.Add(Make.Label("这类文字还可以注意", 14, Make.Text1, true).Gap(top: 12, bottom: 4)); foreach (var t in r.Tips) _side.Children.Add(Make.Label("· " + t, 13, Make.Text2).Gap(bottom: 4)); }
@@ -84,9 +84,10 @@ public sealed class WriterView : Grid
     /// <summary>Clicked before the check is through: wait for it, then correct.</summary>
     private async void FixAll()
     {
-        if (Editor.Pending && Editor.Text.Trim().Length > 0)
+        var off = !_engine.Active(Editor.Context);
+        if ((Editor.Pending || off) && Editor.Text.Trim().Length > 0)
         {
-            var text = Editor.Text; Back(); _side.Children.Insert(0, Make.Label("正在检查，马上就改…", 14, Make.Text1, true).Gap(bottom: 8)); _ = Editor.CheckAsync();
+            var text = Editor.Text; Back(); _side.Children.Insert(0, Make.Label("正在检查，马上就改…", 14, Make.Text1, true).Gap(bottom: 8)); var check = Editor.CheckAsync(true);
             for (var n = 0; n < 150 && Editor.Pending; n++) await Task.Delay(100);
             if (Editor.Text != text) return;
         }
@@ -108,7 +109,11 @@ public sealed class WriterView : Grid
     /// <summary>The text that the result on show belongs to. When it is gone, so is the result.</summary>
     private (int Start, string Text)? _shown;
     private void OnText() { if (_shown is { } s && (s.Start + s.Text.Length > Editor.Text.Length || string.CompareOrdinal(Editor.Text, s.Start, s.Text, 0, s.Text.Length) != 0)) Back(); }
-    private void Back() { _shown = null; _showingResult = false; ShowIssues(); }
+    /// <summary>A previewed rewrite that was not applied yet: "put back" means it too.</summary>
+    public void TakePreview() { if (_take is { } take) take(); }
+    private Action? _take;
+    public void Say(string text) { Back(); _side.Children.Insert(0, Make.Card(Make.Label(text, 14, "SpellBrush"), 12).Gap(bottom: 10)); }
+    private void Back() { _shown = null; _take = null; _showingResult = false; ShowIssues(); }
 
     private void Rewrite(string goal)
     {
@@ -138,7 +143,7 @@ public sealed class WriterView : Grid
     /// <summary>Every change can be clicked away before anything is replaced.</summary>
     private void ShowDiff(int start, string text, RewriteResult? r, string? notes)
     {
-        _side.Children.Clear(); _shown = (start, text);
+        _side.Children.Clear(); _shown = (start, text); _take = null;
         if (notes is { Length: > 0 }) _side.Children.Add(Make.Card(Make.Label(notes, 13), 12).Gap(bottom: 10));
         if (r is not null && r.Changes.Count > 0)
         {
@@ -161,7 +166,7 @@ public sealed class WriterView : Grid
             Draw();
             _side.Children.Add(Make.Label($"{r.Changes.Count} 处修改 · {r.Engine}", 14, Make.Text1, true).Gap(bottom: 4)); _side.Children.Add(Make.Label("点某处可以保留原文", 12, Make.Text3).Gap(bottom: 8));
             if (r.Lost.Count > 0) _side.Children.Add(Make.Card(Make.Label("请核对：" + string.Join("；", r.Lost.Take(6)), 13, "SpellBrush"), 10).Gap(bottom: 8));
-            _side.Children.Add(Make.Row(Make.Act("应用", () =>
+            _side.Children.Add(Make.Row(Make.Act("应用", _take = () =>
             {
                 if (start + text.Length > Editor.Text.Length || Editor.Text.Substring(start, text.Length) != text) { _side.Children.Insert(0, Make.Label("原文已经变了，请重新改写。", 13, "SpellBrush").Gap(bottom: 8)); return; }
                 Editor.ReplaceAll(start, text.Length, Edits.Apply(text, r.Changes.Where((_, k) => on[k]))); Back();

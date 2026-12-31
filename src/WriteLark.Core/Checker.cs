@@ -41,9 +41,15 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         var more = false; var issues = new List<Issue>(); var paragraphs = Paragraph().Matches(text).Where(p => TextTools.HasEnglish(p.Value) && !TextTools.IsMostlyCjk(p.Value)).ToList();
         if (paragraphs.Count > 0)
         {
-            await FillFastAsync(paragraphs.Select(p => p.Value).Distinct().Where(p => !_paragraphs.ContainsKey(p)).ToList(), ct).ConfigureAwait(false);
+            // A long text is read in portions, beginning where the user is.
+            var clock = System.Diagnostics.Stopwatch.StartNew(); var missing = paragraphs.Where(p => !_paragraphs.ContainsKey(p.Value)).OrderBy(p => context.Caret < p.Index ? p.Index - context.Caret : Math.Max(0, context.Caret - p.Index - p.Length)).Select(p => p.Value).Distinct().ToList();
+            while (missing.Count > 0 && !more)
+            {
+                var n = 0; var size = 0; while (n < missing.Count && (n == 0 || size + missing[n].Length <= 5000)) size += missing[n++].Length;
+                await FillFastAsync(missing[..n], ct).ConfigureAwait(false); missing.RemoveRange(0, n); more = missing.Count > 0 && clock.ElapsedMilliseconds > 400;
+            }
             foreach (var p in paragraphs) if (_paragraphs.TryGetValue(p.Value, out var known)) issues.AddRange(known.Select(i => i with { Start = i.Start + p.Index }));
-            if (deep && DeepReady) (issues, more) = await AddDeepAsync(text, issues, context.Caret, ct).ConfigureAwait(false);
+            if (deep && DeepReady && !more) (issues, more) = await AddDeepAsync(text, issues, context.Caret, ct).ConfigureAwait(false);
             issues.AddRange(_style.Check(text, tone));
         }
         var hidden = TextTools.Protected(text);
@@ -74,7 +80,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
     private async Task FillFastAsync(List<string> missing, CancellationToken ct)
     {
         if (missing.Count == 0) return;
-        if (_paragraphs.Count > 3000) _paragraphs.Clear();
+        if (_paragraphs.Count > 20_000) _paragraphs.Clear();
         // One call for all of them: Harper is quicker with one long text than with many short ones.
         var starts = new List<int>(); var all = new System.Text.StringBuilder();
         foreach (var p in missing) { starts.Add(all.Length); all.Append(p).Append("\n\n"); }
@@ -97,7 +103,8 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
             if (l.Fixes.Count == 0) return null;
             var (kind, rule, why) = Edits.Explain(old, l.Fixes[0], book);
             if (rule == "phrase" && l.Fixes[0].Split(' ').Length > 4) return null;
-            return new Issue(l.Start, l.End - l.Start, kind, rule, old, l.Fixes.Take(3).Select(f => new Fix(f, book.Gloss(f))).ToList(), why, "harper");
+            var offers = kind == IssueKind.Spelling && !old.Contains(' ') ? Ranked(old, l.Fixes.Concat(Near(old))) : l.Fixes;
+            return new Issue(l.Start, l.End - l.Start, kind, rule, old, offers.Take(3).Select(f => new Fix(f, book.Gloss(f, Edits.IsVerbRule(rule)))).ToList(), why, "harper");
         }
         if (l.Start > 1 && text[l.Start - 1] is '.' or '_' or '@' && char.IsLetterOrDigit(text[l.Start - 2]) || old.Contains('.')) return null;   // report.xlsx, i.i.d.
         if (old.Any(c => char.IsDigit(c) || c is '_' or '/' or '\\') || old.Skip(1).Any(char.IsUpper)) return null;       // MCMC, iPhone, vaswani2017
@@ -106,9 +113,22 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         if (char.IsUpper(old[0]) && !l.Fixes.Any(f => Edits.Distance(f.ToLowerInvariant(), old.ToLowerInvariant()) <= 2 && book.Find(f) is { Rank: > 0 and < 12000 })) return null;
         if (Regex.Match(old, @"^(\w+)['’](?:ve|d|ll|re|s)$") is { Success: true } c && (book.Find(c.Groups[1].Value) is not null || c.Groups[1].Length < 4)) return null;                     // how've, cc'd, Mum'll
         if (old.Contains('-') && old.Split('-').All(w => w.Length < 2 || book.Find(w) is not null)) return null;
-        var fixes = l.Fixes.Where(f => char.IsUpper(old[0]) || !char.IsUpper(f[0]) || f.Contains('\'') || l.Fixes.All(x => char.IsUpper(x[0]))).Where(f => !l.Fixes.Any(o => f == o + "s" || f == o + "'s")).Select(f => TextTools.MatchCase(old, f)).Distinct()
-            .OrderBy(f => Edits.Distance(f.ToLowerInvariant(), old.ToLowerInvariant()) + (book.Find(f) is { Rank: > 0 } r ? Math.Log10(r.Rank) / 3 : 2) - (Doubled().Replace(f, "$1") == Doubled().Replace(old, "$1") ? .6 : 0)).Take(3);
+        var fixes = l.Fixes.Concat(Near(old)).Where(f => char.IsUpper(old[0]) || !char.IsUpper(f[0]) || f.Contains('\'') || l.Fixes.All(x => char.IsUpper(x[0]))).Where(f => !l.Fixes.Any(o => f == o + "s" || f == o + "'s"));
+        fixes = Ranked(old, fixes).Take(3);
         return new Issue(l.Start, old.Length, IssueKind.Spelling, "spelling", old, fixes.Select(f => new Fix(f, book.Gloss(f))).ToList(), "拼写错误", "harper");
+    }
+
+    /// <summary>The likeliest word first: few changes, common, only a doubled letter.</summary>
+    private IEnumerable<string> Ranked(string old, IEnumerable<string> words) => words.Select(f => TextTools.MatchCase(old, f)).Distinct()
+        .OrderBy(f => Edits.Distance(f.ToLowerInvariant(), old.ToLowerInvariant()) + (book.Find(f) is { Rank: > 0 } r ? Math.Log10(r.Rank) / 3 : 2) - (Doubled().Replace(f, "$1") == Doubled().Replace(old, "$1") ? .6 : 0));
+
+    /// <summary>Common words that differ in one doubled letter ("untill", "stoped") or two swapped ones; Harper does not always offer them.</summary>
+    private IEnumerable<string> Near(string old)
+    {
+        var w = old.ToLowerInvariant(); if (w.Length is < 4 or > 24) yield break; var seen = new HashSet<string>();
+        for (var i = 0; i < w.Length; i++)
+            foreach (var c in new[] { i > 0 && w[i] == w[i - 1] ? w.Remove(i, 1) : "", char.IsLetter(w[i]) ? w.Insert(i, w[i].ToString()) : "", i > 0 ? w[..(i - 1)] + w[i] + w[i - 1] + w[(i + 1)..] : "" })
+                if (c.Length > 3 && c != w && seen.Add(c) && book.Find(c) is { } e && (e.Rank is > 0 and < 9000 || e.Lemma.Length > 0 && book.Find(e.Lemma) is { Rank: > 0 and < 6000 } root && root.Forms.Values.Contains(e.Word, StringComparer.OrdinalIgnoreCase))) yield return c;
     }
 
     /// <summary>The same letters in another order (wierdo, weirdo): a slip, however rare the word is.</summary>
@@ -188,6 +208,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
     /// <summary>For a misspelt verb: the form that the writer typed ("recieve" -> receive), unless the model had a reason for another tense.</summary>
     private string? Form(string text, Issue d)
     {
+        if (book.Find(book.BaseOf(d.Fixes[0].Text))?.Forms.GetValueOrDefault('3') is { } third && third.Equals(d.Fixes[0].Text, StringComparison.OrdinalIgnoreCase)) return null;      // "she goes and receives": the -s is grammar, not tense
         if (d.Fixes[0].Text.Contains(' ') || book.Find(book.BaseOf(d.Fixes[0].Text)) is not { } root) return null;
         var o = d.Original.ToLowerInvariant(); var near = root.Forms.Values.Append(root.Word).Where(f => f.All(char.IsLetter)).OrderBy(f => Edits.Distance(f.ToLowerInvariant(), o)).ThenBy(f => Math.Abs(f.Length - o.Length)).FirstOrDefault();
         if (near is null || near.Equals(d.Fixes[0].Text, StringComparison.OrdinalIgnoreCase)) return null;
@@ -248,8 +269,9 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
             if (IsParallel(before, e) || e.Start > 0 && e.Old.Length > 1 && char.IsLower(e.Old[0]) && e.Text.Equals(e.Old, StringComparison.OrdinalIgnoreCase) && Small().IsMatch(e.Old)) continue;       // "B.Eng. in ..."
             if (IsName(before, e) || IsTaste(before, e) || !past && IsOnlyTense(before, e)) continue;
             var (kind, rule, why) = Edits.Explain(e.Old, e.Text, book); var fix = e.Text;
+            if (fix.Trim().Length == 0 && e.Old.Trim() is { Length: > 0 } twice && Regex.IsMatch(before, $@"\b{Regex.Escape(twice)}\s+{Regex.Escape(twice)}\b", RegexOptions.IgnoreCase)) (rule, why) = ("repeat", "单词重复了");
             if (kind == IssueKind.Spelling && !e.Old.Contains(' ') && fix.Length > 1 && fix[^1] is ',' or '.' or '!' && char.IsLetterOrDigit(e.Old[^1])) fix = fix.TrimEnd(',', '.', '!');      // "K-pop,": the word, not the mark after it
-            list.Add(new Issue(e.Start, e.Length, kind, rule, e.Old, [new Fix(fix, book.Gloss(fix))], why, "model"));
+            list.Add(new Issue(e.Start, e.Length, kind, rule, e.Old, [new Fix(fix, book.Gloss(fix, Edits.IsVerbRule(rule)))], why, "model"));
         }
         return list;
     }

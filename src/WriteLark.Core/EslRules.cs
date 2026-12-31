@@ -65,8 +65,12 @@ public sealed class EslRules
         Add("double-superlative", @"\bmost\s+(?<w>\w+est)\b", m => IsDegree(m, 't') ? m.Groups["w"].Value : null, "最高级已含\"最\"，不再加 most");
         Add("explain-me", @"\b(?<v>explain|explained|explains|describe|described|suggest|suggested)\s+(?<p>me|him|us|them)\s+(?=the|a|an|this|that|how|why|what|it|my|your|his|her|our|their)\b(?!that\b)", m => $"{m.Groups["v"].Value} to {m.Groups["p"].Value} ", "这个动词后接人要加 to：explain to sb.");
         Add("good-in", @"\b(?<a>good|bad|great|excellent|terrible)\s+in\s+(?=math|maths|english|chinese|physics|chemistry|history|science|sports|cooking|playing|singing|writing|speaking|drawing|swimming|programming)", m => m.Groups["a"].Value + " at ", "擅长某事用 be good at");
+        Add("written-apart", @"\b(?:alot|aswell|infact|incase|atleast|eachother|inspite|noone)\b", m => m.Value.ToLowerInvariant() switch { "alot" => "a lot", "aswell" => "as well", "infact" => "in fact", "incase" => "in case", "atleast" => "at least", "eachother" => "each other", "inspite" => "in spite", _ => "no one" }, "这是两个词，要分开写");
+        Add("costed", @"\bcosted\b(?=\s+(?:me|you|him|her|us|them|a|an|about|too|more|less|only|over|\$|£|€|\d))", _ => "cost", "不规则动词：cost 的过去式还是 cost");
+        Add("two-word-verb", @"(?<=\b(?:will|would|can|could|should|must|may|might|to|please|don't|didn't|cannot|can't)\s+)(?<v>rollback|login|logout|signup|setup|backup|shutdown|checkout|followup|lookup|cleanup|startup|breakdown|workout)(?=\s+(?:the|a|an|my|your|our|this|these|all|to|with|on|and)\b)", m => Regex.Replace(m.Value, "(back|in|out|up|down)$", " $1"), "作动词时分开写；连写的是名词");
+        Add("tell-to", @"\b(?<v>tell|told|tells|telling) to(?=\s+(?:all|everyone|everybody|him|her|me|us|them|you|my|your|our|his|their)\b)", m => m.Groups["v"].Value, "tell 后面直接接人，不加 to");
         Add("borrow-me", @"\bborrow(?=\s+(?:me|him|her|us|them)\b)", _ => "lend", "borrow 是“借入”，“借给某人”用 lend");
-        Add("he-dont", @"(?<=\b(?:he|she|it)\s+(?:just\s+|really\s+|still\s+)?)(?<v>don['’]?t)\b", m => m.Value.Contains('\'') || m.Value.Contains('’') ? "doesn't" : "doesnt", "主语是 he / she / it，用 doesn't");
+        Add("he-dont", @"(?<=\b(?:he|she|it)\s+(?:just\s+|really\s+|still\s+)?)(?<v>dont)\b", _ => "doesnt", "主语是 he / she / it，用 doesn't");
         Add("am-very-like", @"\b(?:am|is|are|'m|'s|'re)\s+(?:very|really|so)\s+(?<v>like|love|want|enjoy|hope|agree|miss|need)(?=\s+(?:to\b|the\b|this\b|that\b|your\b|my\b|his\b|her\b|it\b|you\b|u\b|him\b|them\b))", m => "really " + m.Groups["v"].Value, "动词前不用 be very，用 really + 动词");
         Add("many-uncountable", @"\b(?<m>[Mm])any\s+(?<n>homework|information|advice|equipment|luggage|baggage|furniture|knowledge|progress|feedback|evidence|traffic|news|software)s?\b", m => m.Groups["m"].Value + "uch " + m.Groups["n"].Value, "不可数名词用 much（或 a lot of），不加 -s");
         Add("familiar-to", @"(?<=(?:^|\n)\s*(?:[-–•*]\s*)?|\b(?:I am|I'm|am|we are)\s+(?:very |quite |also |more )?)(?<f>[Ff]amiliar) to(?=\s+[A-Za-z])", m => m.Groups["f"].Value + " with", "人熟悉某物用 familiar with；familiar to 是“为某人所熟悉”");
@@ -143,7 +147,7 @@ public sealed class EslRules
                     if (m.Length > 0 && char.IsUpper(m.Value[0]) && fix.Length > 0 && char.IsLower(fix[0])) fix = char.ToUpperInvariant(fix[0]) + fix[1..];
                     if (fix == m.Value) continue;
                     var issue = Trim(m.Index, m.Value, fix);
-                    found.Add(new Issue(issue.Start, issue.Old.Length, IssueKind.Grammar, rule.Id, issue.Old, [new Fix(issue.New, _book.Gloss(issue.New))], rule.Why, "rules"));
+                    found.Add(new Issue(issue.Start, issue.Old.Length, IssueKind.Grammar, rule.Id, issue.Old, [new Fix(issue.New, _book.Gloss(issue.New, Edits.IsVerbRule(rule.Id) || rule.Id is "costed" or "have-discuss" or "last-perfect" or "perfect-ago" or "present-yesterday"))], rule.Why, "rules"));
                 }
             }
             catch (RegexMatchTimeoutException) { }

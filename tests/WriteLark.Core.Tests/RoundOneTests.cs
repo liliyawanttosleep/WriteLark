@@ -46,6 +46,16 @@ public class RoundOneTests
     public void Bullets(string line, string mark) => Assert.Equal(mark, TextTools.Bullet(line));
     [Fact] public void A_resume_is_a_job_text() => Assert.Equal(WritingMode.Job, Scene("Education\nB.Eng. in Mechatronic Engineering, GPA 3.2\nProjects\n- Designed a small robot arm\n- Wrote 40 test cases in Python").Mode);
 
+    [Fact] public void A_used_hint_is_gone()
+    {
+        var i = new Issue(4, 6, IssueKind.Grammar, "number", "vendor", [new Fix("vendors", "")], "", "rules"); Assert.Empty(Edits.Shift([i], "two vendor in May", "two vendors in May")); Assert.Single(Edits.Shift([i], "two vendor in May", "two vendor, in May")); Assert.Equal(6, Edits.Shift([i], "two vendor", "a two vendor")[0].Start);
+    }
+    [Fact] public void A_misspelling_found_later_in_a_long_text_is_not_deliberate()
+    {
+        var clock = new Clock(); var t = new SkipTracker(clock); Issue Bad(int at) => new(at, 8, IssueKind.Spelling, "spelling", "recieved", [], "", "harper"); const string text = "a long text with recieved and recieved";
+        t.Filter("d", "", [Bad(17)], text); clock.Now += TimeSpan.FromSeconds(20); Assert.Equal(2, t.Filter("d", "", [Bad(17), Bad(30)], text).Show.Count);
+    }
+
     [Fact] public void The_conclusion_goes_last()
     {
         string[] p = ["Nowadays many students miss lectures.", "In conclusion, record them.", "Firstly, they help.", "However, some disagree."]; var roles = new Dictionary<int, string> { [0] = "开头", [1] = "结论", [2] = "论点", [3] = "反方" };

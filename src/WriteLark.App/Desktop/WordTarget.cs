@@ -77,6 +77,19 @@ public sealed class WordTarget : ITarget
         catch (Exception e) when (IsBusy(e)) { return null; }
     }
 
+    /// <summary>Text may have been added before it while the panel was open. The nearest equal text counts.</summary>
+    public Snapshot? Again(Snapshot s)
+    {
+        if (s.Map is not { Length: > 0 } m || s.Text.Length == 0) return s;
+        try
+        {
+            dynamic all = _document.Content; int n = all.End; if ((int)_window.Selection.StoryType != 1 || n > 400_000 || Build(all, 0, 0, 0) is not Snapshot { Map: { } map } whole) return null;
+            int best = -1; for (var at = whole.Text.IndexOf(s.Text, StringComparison.Ordinal); at >= 0; at = whole.Text.IndexOf(s.Text, at + 1, StringComparison.Ordinal)) if (best < 0 || Math.Abs(map[at] - m[0]) < Math.Abs(map[best] - m[0])) best = at;
+            return best < 0 ? null : new Snapshot(s.Text, 0, 0, map[best..(best + s.Text.Length)]);
+        }
+        catch (Exception e) when (IsBusy(e)) { return null; }
+    }
+
     /// <summary>Clean text and, for each character, its position in the document. Field codes, deleted text and marks are left out.</summary>
     private static Snapshot? Build(dynamic r, int start, int caret, int end)
     {

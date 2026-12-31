@@ -58,6 +58,8 @@ public sealed class SkipTracker(TimeProvider? clock = null)
             // A chat message that was sent as it was, or a text that made room for a new one: its hints were seen and not taken.
             if (d.Texts.TryGetValue(scope, out var old) && Replaced(old, text))
                 foreach (var (word, places) in d.Places) if (places.GetValueOrDefault(scope) > 0 && !d.Wanted.Contains(word) && d.Seen.TryGetValue(word, out var s) && now - s.First >= BeforeSending) d.Skipped.Add(word);
+            // Typed again, or only found later (a long text is read in turns, a document scrolls, a page is pasted)?
+            var typed = text.Length == 0 || d.Texts.TryGetValue(scope, out var before) && before != text && text.Length - before.Length <= 200;
             if (d.Texts.Count > 200) d.Texts.Clear(); d.Texts[scope] = text;
             foreach (var place in d.Places.Values) place.Remove(scope);
             foreach (var group in issues.Where(i => i.Kind == IssueKind.Spelling).GroupBy(Key, StringComparer.OrdinalIgnoreCase))
@@ -65,7 +67,7 @@ public sealed class SkipTracker(TimeProvider? clock = null)
                 if (!d.Places.TryGetValue(group.Key, out var places)) d.Places[group.Key] = places = [];
                 places[scope] = group.Count(); var total = places.Values.Sum();
                 if (!d.Seen.TryGetValue(group.Key, out var seen)) d.Seen[group.Key] = (now, total);
-                else if (total > seen.Count) { if (now - seen.First >= OnShow && !d.Wanted.Contains(group.Key)) d.Skipped.Add(group.Key); else d.Seen[group.Key] = (seen.First, total); }
+                else if (total > seen.Count) { if (typed && now - seen.First >= OnShow && !d.Wanted.Contains(group.Key)) d.Skipped.Add(group.Key); else d.Seen[group.Key] = (seen.First, total); }
                 else if (total < seen.Count) d.Seen[group.Key] = (seen.First, total);
             }
             var show = issues.Where(i => !d.Skipped.Contains(Key(i))).ToList();

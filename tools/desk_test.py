@@ -51,6 +51,11 @@ for name in wanted:
             rig('type', 'I recieve it.', 20); time.sleep(1.6); s = live(); assert 'recieve' in words(s), s
         window = rig('word' if name == 'word' else 'form', *([] if name == 'word' else [name])).split(); app('watch', window[0]); test(name + ': in time right after opening, without being asked', unasked); common(rig, name)
         if name == 'word':
+            def put_back_after_other_changes():
+                rig('set', 'First line stays.\nWe discussed about the plan.'); a = rig('get').replace('\r', '\n').index('We disc'); until('text', lambda s: s['issues']); rig('select', a, a + 28); app('live-panel'); time.sleep(.5); end = time.time() + 10
+                while time.time() < end and 'clicked' not in app('click', '一键修正'): time.sleep(.2)
+                time.sleep(1.2); rig('caret', 0); rig('type', 'NEW START. ', 5); time.sleep(.3); app('click', '放回原处'); time.sleep(1.5); g = rig('get'); assert g.startswith('NEW START. First line stays.') and 'We discussed the plan.' in g, g
+            test('word: put back after text was added before it', put_back_after_other_changes)
             def format_and_fields():
                 rig('set', 'See the report about recieve things and wierd words.'); rig('link', 8, 14); a, b = rig('where', 'wierd').split(); rig('bold', a, b, 'on'); s = until('after a link', lambda s: 'wierd' in words(s)); assert s['text'].startswith('See the report about'), s['text']
                 app('live-card', words(s).index('wierd')); until('card', lambda s: s['card'] == 'wierd'); app('click', '改为 weird'); time.sleep(.4); a, b = rig('where', 'weird').split(); assert rig('bold', a, b) == '-1', 'bold lost'

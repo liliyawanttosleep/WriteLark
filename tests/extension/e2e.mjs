@@ -32,6 +32,12 @@ try {
     await p.clickOn('#area'); await p.type('I recieve your letter and I am happy'); await sleep(1500); await p.hover('i', 0); await p.wait('card'); await p.click('fix'); await until('replaced', async () => !(await value(p, 'area')).includes('recieve')); await p.type(' today'); assert.match(await value(p, 'area'), /I am happy today$/);
     await p.clickOn('#rich'); await p.type('She recieve it and I am glad'); await sleep(1500); await p.hover('i', 0); await p.wait('card'); await p.click('fix'); await until('replaced', async () => !(await value(p, 'rich')).includes('recieve')); await p.type(' today'); assert.match(await value(p, 'rich'), /I am glad today\s*$/);
   });
+  await test('clicked twice: corrected once', 'fields.html', async p => {
+    await p.clickOn('#area'); await p.type('We tested three vendor in May. She need a laptop. '); await sleep(2500); await p.click('badge'); await p.wait('panel'); await p.click('main', '一键修正'); await p.click('main', '一键修正').catch(() => {}); await sleep(1500); await p.click('main', '一键修正').catch(() => {}); await sleep(600); assert.equal((await value(p, 'area')).trim(), 'We tested three vendors in May. She needs a laptop.');
+  });
+  await test('sent messages: a spelling that was left stays unmarked', 'fields.html', async p => {
+    await p.clickOn('#area'); await p.type('tom said he forgor again'); await sleep(3600); assert.ok((await p.drawn()).some(e => e.tag === 'i')); await p.eval(`(() => { const e = document.getElementById('area'); e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); })()`); await p.type('lol i forgor too'); await sleep(2200); assert.equal((await p.drawn()).filter(e => e.tag === 'i').length, 0);
+  });
   await test('secret and search boxes are left alone', 'fields.html', async p => {
     b.sent.length = 0; for (const id of ['password', 'card', 'mail', 'q', 'code']) { await p.clickOn('#' + id); await p.type('He go home yesterdy'); } await sleep(700); assert.equal(b.sent.filter(m => m.type === 'check').length, 0);
   });

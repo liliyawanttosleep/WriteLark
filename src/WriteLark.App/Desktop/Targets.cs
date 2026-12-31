@@ -24,5 +24,7 @@ public interface ITarget : IDisposable
     bool Insert(Snapshot s, string text);
     /// <summary>Everything for the panel: the selected text, else the whole text if it is not too long, else what is visible.</summary>
     Snapshot? ReadForPanel();
+    /// <summary>The same text where it is now, or null if it is not there any more.</summary>
+    Snapshot? Again(Snapshot s) => s;
     (string Font, double Size) FontAtCaret();
 }

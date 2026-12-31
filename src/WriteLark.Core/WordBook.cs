@@ -30,6 +30,7 @@ public sealed class WordBook : IDisposable
         ["buy"] = "v. 买", ["bring"] = "v. 带来", ["teach"] = "v. 教", ["speak"] = "v. 说（语言）", ["leave"] = "v. 离开；留下", ["feel"] = "v. 感觉", ["keep"] = "v. 保持；保留", ["begin"] = "v. 开始", ["run"] = "v. 跑；经营", ["put"] = "v. 放", ["let"] = "v. 让", ["meet"] = "v. 见面；遇见", ["pay"] = "v. 付款", ["send"] = "v. 发送", ["sit"] = "v. 坐", ["stand"] = "v. 站",
         ["understand"] = "v. 理解", ["become"] = "v. 变成", ["call"] = "v. 叫；打电话", ["try"] = "v. 尝试", ["ask"] = "v. 问；请求", ["need"] = "v. 需要", ["work"] = "v. 工作 n. 工作；作品", ["use"] = "v. 使用", ["want"] = "v. 想要", ["look"] = "v. 看", ["play"] = "v. 玩；演奏", ["move"] = "v. 移动；搬家", ["live"] = "v. 住；生活", ["believe"] = "v. 相信", ["happen"] = "v. 发生",
         ["learn"] = "v. 学习；得知", ["borrow"] = "v. 借入", ["lend"] = "v. 借出", ["spend"] = "v. 花费", ["catch"] = "v. 抓住；赶上", ["break"] = "v. 打破", ["drink"] = "v. 喝", ["sleep"] = "v. 睡觉", ["wear"] = "v. 穿；戴", ["win"] = "v. 赢", ["fall"] = "v. 落下", ["grow"] = "v. 生长；增长", ["choose"] = "v. 选择", ["drive"] = "v. 开车", ["help"] = "v./n. 帮助", ["like"] = "v. 喜欢 prep. 像", ["people"] = "n. 人们（复数）",
+        ["a lot"] = "很多；非常", ["a lot of"] = "许多", ["as well"] = "也", ["in fact"] = "事实上", ["in case"] = "以防", ["at least"] = "至少", ["each other"] = "互相", ["no one"] = "没有人", ["until"] = "conj./prep. 直到",
         ["bored"] = "a. 感到无聊的", ["boring"] = "a. 令人无聊的", ["excited"] = "a. 感到兴奋的", ["exciting"] = "a. 令人兴奋的", ["piece"] = "n. 块；片；件",
     };
     private static readonly HashSet<string> NoGloss = new(StringComparer.OrdinalIgnoreCase)
@@ -70,6 +71,14 @@ public sealed class WordBook : IDisposable
     public string BaseOf(string word) => Find(word) is { Lemma.Length: > 0 } e ? e.Lemma : word.ToLowerInvariant();
 
     /// <summary>Short Chinese meaning, going back to the base form for "went", "studies"... Phrases have none.</summary>
+    public string Gloss(string text, bool verb)
+    {
+        // "costs" in "it costs": the verb, not "a price"
+        var word = text.Trim().TrimEnd('.', ',', ';', ':', '!', '?'); if (!verb || word.Contains(' ') || NoGloss.Contains(word)) return Gloss(text);
+        var root = BaseOf(word); if (Better.TryGetValue(root, out var own)) { var part = Regex.Match(own, @"(?:^|\s)(v\..*)$").Groups[1].Value; return part.Length > 0 ? part : own; }
+        return Find(root) is { } e && Regex.Match(e.Zh, @"(?:^|\s)(v[ti]?\..*)$", RegexOptions.Singleline) is { Success: true } m ? Short(m.Groups[1].Value) : Gloss(text);
+    }
+
     public string Gloss(string text)
     {
         var word = text.Trim().TrimEnd('.', ',', ';', ':', '!', '?');

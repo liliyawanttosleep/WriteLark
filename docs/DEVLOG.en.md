@@ -2,6 +2,20 @@
 
 Chinese version: `DEVLOG.zh-CN.md`. Newest first. Structure and commands: `../AGENTS.md`.
 
+## 2026-12-31 — Changes after roles 8–10
+
+Role 8 (job seeker) 76, 9 (chat) 73, 10 (power user) 75.
+
+- **A double click on a fix button damaged the text ("vendorss")**: a used hint is gone at once, a hint must still exist when it is applied, and a word that got more letters is another word.
+- **Deliberate spellings were marked again in every chat message**: a message sent unchanged after its hint was visible for 2 seconds settles the word; the same misspelling found later in a long text no longer counts as deliberate.
+- **Put back in Word** finds the paragraph after text was added before it, keeps the panel open with a message if it cannot, and includes a preview that was not applied yet.
+- **Long texts** are checked in portions from the caret: first hints after 1.2 s for 10,120 words (before: 16.6 s for 8,700).
+- Resumes: scene detected, bullets kept, skills not raised ("a little" to "familiarity" is refused).
+- "Correct all" waits for a running check and works once by click when live checking is off; an empty reply box has a way in.
+- Verbs get verb meanings; new rules: borrow me, he dont, am very like, many homework, tell to, alot, rollback, since one year and others.
+
+Tests (packaged program): units 126 + 16, browser 15/15, Word and other programs 24/24.
+
 ## 2026-12-31 — Changes after the first round of role tests
 
 Agents in roles 1–7 operated the packaged program and scored it 71, 72, 66, 72, 67, 68, 72 (roles 8–10 only test the new version). Main problems and what was done:

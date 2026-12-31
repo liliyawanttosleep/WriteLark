@@ -77,7 +77,9 @@
     const old = doc.text; doc = T.read(field); const text = doc.text; if (old === text) { draw(); return; }
     let a = 0; const max = Math.min(old.length, text.length); while (a < max && old[a] === text[a]) a++;
     let b = 0; while (b < max - a && old[old.length - 1 - b] === text[text.length - 1 - b]) b++;
-    const end = old.length - b, shift = text.length - old.length; issues = issues.filter(i => i.start + i.length <= a || i.start >= end).map(i => i.start >= end ? { ...i, start: i.start + shift } : i);
+    const end = old.length - b, shift = text.length - old.length; const cut = (l, m) => /[\p{L}\p{N}]/u.test(l ?? '') && /[\p{L}\p{N}]/u.test(m ?? '');
+    // "answer" that became "answers" is another word, although the change came after its last letter.
+    issues = issues.filter(i => i.start + i.length <= a && !(i.length && i.start + i.length === a && cut(text[a - 1], text[a])) || i.start >= end && !(i.length && i.start === end && cut(text[i.start + shift - 1], text[i.start + shift]))).map(i => i.start >= end ? { ...i, start: i.start + shift } : i);
     const added = shift > 0 && end === a ? text.slice(a, a + shift) : '';
     if (ghost && added && a === ghostAt && ghost.startsWith(added)) { ghostAt += added.length; ghost = ghost.slice(added.length); } else ghost = '';
     if (!busy) closeCard(); bar.hidden = true; draw(); pending = english(text) > 1; schedule(); clearTimeout(ghostTimer); if (!ghost) ghostTimer = setTimeout(complete, 420);
@@ -92,11 +94,11 @@
       if (!r.ok) { if (r.error !== 'cancelled') { pending = false; issues = []; result = null; state = null; badge.hidden = true; draw(); schedule(6000); } return; }
       state = r.data.state; off = !!r.data.off; if (off) { pending = false; issues = []; result = null; ghost = ''; draw(); showBadge(); return; }
       if (T.isInput(field) || !/overleaf\./.test(location.hostname)) if (field.spellcheck) field.spellcheck = false;      // otherwise two red lines under each word; put back in detach
-      const d = r.data, more = turn > 0 && d.more, keep = d.deepReady && (turn === 0 || more);
+      const d = r.data, more = d.more, keep = more || d.deepReady && turn === 0;
       // The quick look must not make findings of the thorough one flicker.
       issues = keep ? [...d.issues, ...issues.filter(o => o.source === 'model' && text.substr(o.start, o.length) === o.original && !d.issues.some(n => n.start < o.start + o.length && o.start < n.start + n.length || n.start === o.start))].sort((x, y) => x.start - y.start) : d.issues;
       result = d; if (open && !card.hidden) { const i = issues.find(i => i.start === open.start && i.original === open.original); if (i && i.fixes[0]?.text !== open.fixes[0]?.text) { paint(); openCard(i, byKey); } } draw(); showBadge(); if (working && shown && T.read(field).text.substr(shown.start, shown.text.length) !== shown.text) working = false; if (!panel.hidden && !working) listIssues();
-      if (!d.deepReady || turn > 0 && !d.more) break;
+      if (!d.more && (turn > 0 || !d.deepReady)) break;
     }
     pending = false; setTimeout(draw, Math.max(0, 1250 - (Date.now() - typedAt)));
   }
@@ -169,7 +171,9 @@
     const key = byKey; doc = T.read(field); if (doc.text.substr(i.start, i.length) !== i.original) { closeCard(); schedule(0); return; }
     const c = T.caret(field, doc), e = { start: i.start, length: i.length, text: f.text }; busy = true; await T.replace(field, i.start, i.start + i.length, f.text); if (c >= 0) T.setCaret(field, T.moved(c, [e])); changed(); busy = false; issues = issues.filter(x => x !== i); paint(); byKey = key; nextCard(i.start); showBadge(); if (!panel.hidden && !working) listIssues();
   }
-  async function apply(edits) { doc = T.read(field); const c = T.caret(field, doc); busy = true; closeCard(); batch = await T.replaceAll(field, edits); if (c >= 0) T.setCaret(field, T.moved(c, edits)); changed(); busy = false; schedule(50); }
+  let applying = false;
+  async function apply(edits) { if (applying || !edits.length) return; applying = true; issues = issues.filter(i => !edits.some(e => e.start === i.start && e.length === i.length)); try { await replaceIn(edits); } finally { applying = false; } }
+  async function replaceIn(edits) { doc = T.read(field); const c = T.caret(field, doc); busy = true; closeCard(); batch = await T.replaceAll(field, edits); if (c >= 0) T.setCaret(field, T.moved(c, edits)); changed(); busy = false; schedule(50); }
   async function fixAll() {
     const text = doc.text, f = field; if (pending) { schedule(0); fill(body, el('div', { className: 'title', textContent: '正在检查，马上就改…' }), el('div', { className: 'load' })); for (let n = 0; n < 150 && pending; n++) await new Promise(r => setTimeout(r, 100)); if (f !== field || doc.text !== text) return; }
     await apply(issues.filter(i => i.kind !== 'style' && !i.unsure && i.fixes.length).map(i => ({ start: i.start, length: i.length, text: i.fixes[0].text }))); if (!working) listIssues();

@@ -109,15 +109,15 @@ public sealed class Watcher : IDisposable
         {
             for (var turn = 0; turn < 400; turn++)
             {
-                var deep = turn > 0; if (deep && !_engine.Settings.Current.Deep) break; var r = await Task.Run(() => _engine.CheckAsync(s.Text, c, deep, ct), ct).ConfigureAwait(false);
+                var deep = turn > 0 && _engine.Settings.Current.Deep; var r = await Task.Run(() => _engine.CheckAsync(s.Text, c, deep, ct), ct).ConfigureAwait(false);
                 var done = await Ask(() =>
                 {
                     if (ct.IsCancellationRequested || _snap?.Text != s.Text) return true;
-                    _issues = deep && !r.More || !r.DeepAvailable ? [.. r.Issues] : [.. r.Issues, .. _issues.Where(o => o.Source == "model" && o.End <= s.Text.Length && s.Text.Substring(o.Start, o.Length) == o.Original && !r.Issues.Any(o.Overlaps))];
+                    _issues = !r.More && (deep || !r.DeepAvailable) ? [.. r.Issues] : [.. r.Issues, .. _issues.Where(o => o.Source == "model" && o.End <= s.Text.Length && s.Text.Substring(o.Start, o.Length) == o.Original && !r.Issues.Any(o.Overlaps))];
                     _result = r; _placed = false;
                     // The thorough look may know a better first choice for the card that is open.
                     if (_ui.CardIssue is { } shown && _issues.FirstOrDefault(i => i.Start == shown.Start && i.Original == shown.Original) is { Fixes.Count: > 0 } better && (shown.Fixes.Count == 0 || better.Fixes[0] != shown.Fixes[0])) { PlaceAll(); var k = _places.FindIndex(p => p.Issue.Start == better.Start); if (k >= 0) Open(k); }
-                    return !r.DeepAvailable || deep && !r.More;
+                    return !r.More && (deep || !r.DeepAvailable || !_engine.Settings.Current.Deep);
                 }).ConfigureAwait(false);
                 if (done) break;
             }
@@ -181,7 +181,7 @@ public sealed class Watcher : IDisposable
         if (_target is not { } t || t.Read() is not { } s) return; var start = i.Start;
         if (start + i.Length > s.Text.Length || s.Text.Substring(start, i.Length) != i.Original) { start = s.Text.IndexOf(i.Original, Math.Max(0, Math.Min(start - 40, s.Text.Length)), StringComparison.Ordinal); if (start < 0 || Math.Abs(start - i.Start) > 80) { _ui.CloseCard(); return; } }
         if (!t.Apply(s, [new Edit(start, i.Length, i.Original, f.Text)])) { _ui.CloseCard(); _placed = false; return; }
-        _issues.RemoveAll(x => x.Start == i.Start); if (t.Peek() is not { Length: > 0 } p || t.Read() is not { } now) return; _snap ??= s; _issues = Edits.Shift(_issues, s.Text, now.Text); (_peek, _snap) = (p, now); _typed = 0; _checkAt = Now + 200; Next(start);
+        _issues.RemoveAll(x => x.Start == i.Start && x.Original == i.Original); if (t.Peek() is not { Length: > 0 } p || t.Read() is not { } now) return; _snap ??= s; _issues = Edits.Shift(_issues, s.Text, now.Text); (_peek, _snap) = (p, now); _typed = 0; _checkAt = Now + 200; Next(start);
     }
     private void Next(int from) { PlaceAll(); var k = _places.FindIndex(x => x.Issue.Start >= from); if (k >= 0) Open(k); else _ui.CloseCard(); }
     private static bool Same(Issue a, Issue b) => a.Original.Equals(b.Original, StringComparison.OrdinalIgnoreCase) && (b.Kind == IssueKind.Spelling || a.Rule == b.Rule);
@@ -196,7 +196,7 @@ public sealed class Watcher : IDisposable
         {
             var line = s.Text.Contains("\r\n") ? "\r\n" : s.Text.Contains('\r') ? "\r" : "\n"; text = text.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", line); if (text == s.Text) return true;
             if (!_trial) { Native.SetForegroundWindow(t.Window); await Task.Delay(120); }
-            return await Ask(() => t.Apply(s, Edits.Diff(s.Text, text)));
+            return await Ask(() => t.Again(s) is { } now && t.Apply(now, Edits.Diff(now.Text, text)));
         }, () => Post(t.Dispose));
     }
 
