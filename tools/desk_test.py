@@ -46,7 +46,10 @@ for name in wanted:
                 return s['places']
             def presses_no_keys(): app('live-card', 0); app('click', '改为 received'); time.sleep(.4); assert 'recieve' in rig('get') and 'received' not in rig('get'), rig('get')
             test('wpf: read_and_place', read_and_place); test('wpf: presses_no_keys (trial copy)', presses_no_keys); continue
-        window = rig('word' if name == 'word' else 'form', *([] if name == 'word' else [name])).split(); app('watch', window[0]); common(rig, name)
+        def unasked():
+            # Every question wakes the watcher, so this one waits without asking.
+            rig('type', 'I recieve it.', 20); time.sleep(1.6); s = live(); assert 'recieve' in words(s), s
+        window = rig('word' if name == 'word' else 'form', *([] if name == 'word' else [name])).split(); app('watch', window[0]); test(name + ': in time right after opening, without being asked', unasked); common(rig, name)
         if name == 'word':
             def format_and_fields():
                 rig('set', 'See the report about recieve things and wierd words.'); rig('link', 8, 14); a, b = rig('where', 'wierd').split(); rig('bold', a, b, 'on'); s = until('after a link', lambda s: 'wierd' in words(s)); assert s['text'].startswith('See the report about'), s['text']

@@ -44,7 +44,7 @@ public sealed class Watcher : IDisposable
             try
             {
                 if (_queue.TryTake(out var act, wait)) { act(); while (_queue.TryTake(out act)) act(); }
-                if (_stop) break; var clock = System.Diagnostics.Stopwatch.StartNew(); wait = Step(); wait = Math.Max(wait, (int)clock.ElapsedMilliseconds * 5);          // a slow program is asked less often
+                if (_stop) break; var clock = System.Diagnostics.Stopwatch.StartNew(); wait = Step(); wait = Math.Max(wait, (int)Math.Min(400, clock.ElapsedMilliseconds * 5));          // a slow program is asked less often
             }
             catch (Exception e) when (AppTarget.Gone(e) || WordTarget.IsBusy(e) || e is TaskCanceledException) { AppLog.Error("watcher", e); Drop(); wait = 500; }
         }

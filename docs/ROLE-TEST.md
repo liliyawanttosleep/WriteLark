@@ -13,7 +13,7 @@ Start: `sh tools/role.sh <data>`. End: `python tools/ui.py <data> quit`. Command
 | `open recieve` or `open 0` | open the card of an underlined word |
 | `click "改为 received"` | click a visible button by (part of) its name; an unknown name lists all buttons |
 | `caret 12`, `select "words"`, `key Tab`, `key Escape`, `key Ctrl+Z` | |
-| `slide 80`, `choose "学术写作"` | formality slider, drop-down entry (open the scene panel first: click its button) |
+| `slide 80`, `choose "学术写作"` | formality slider, drop-down entry (open the scene panel first: `click 写作场景和正式度`) |
 | `text`, `shot D:/…/a.png` | all visible text, a picture (look at it with Read) |
 | `settings`, `quick "text" [program name]` | the settings page; the hotkey panel with a selected text |
 
