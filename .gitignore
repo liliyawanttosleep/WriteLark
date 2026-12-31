@@ -9,3 +9,4 @@ publish/
 __pycache__/
 *_wpftmp.csproj
 /HANDOFF.md
+/app/

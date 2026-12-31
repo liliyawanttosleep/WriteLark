@@ -26,7 +26,7 @@
   <ItemGroup>
     <None Include="../../assets/dict.db;../../assets/extra-words.txt" Link="engine/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(Engines)x-harper/harper-ls.exe" Link="engine/harper-ls.exe" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(Engines)x-llama/llama-server.exe;$(Engines)x-llama/*.dll;$(Engines)x-llama/LICENSE*" Exclude="$(Engines)x-llama/ggml-rpc.dll" Link="engine/llama/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Engines)x-llama/llama-server.exe;$(Engines)x-llama/*.dll;$(Engines)x-llama/LICENSE*" Exclude="$(Engines)x-llama/ggml-rpc.dll;$(Engines)x-llama/llama-cli-impl.dll;$(Engines)x-llama/llama-*bench-impl.dll;$(Engines)x-llama/llama-perplexity-impl.dll;$(Engines)x-llama/llama-quantize-impl.dll;$(Engines)x-llama/llama-completion-impl.dll;$(Engines)x-llama/llama-fit-params-impl.dll" Link="engine/llama/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../extension/**" Link="extension/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- The browser starts WriteLarkHost.exe, which looks for the program beside itself. -->

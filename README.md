@@ -1,0 +1,43 @@
+<img src="assets/app-512.png" width="96" align="left" alt="WriteLark icon">
+
+# WriteLark 文雀
+
+An English writing assistant for Chinese speakers: it checks while you write and explains every correction in Chinese.
+<br clear="left">
+
+[简体中文](README.zh-CN.md) · [Download for Windows](https://github.com/liliyawanttosleep/WriteLark/releases/latest)
+
+- **Checks while you write** in web pages, Word and other desktop programs. Each card shows the correction, its Chinese meaning and a one-line reason. One click corrects it and moves on to the next.
+- **Stays out of the way.** It never changes your text by itself. Hints you do not take go quiet, so deliberate misspellings are left alone.
+- **Knows the scene**: chat, mail, job application, essay or paper, detected automatically or fixed by you, with a slider for formality or academic density.
+- **Rewrites and completes**: more formal, more natural, shorter, politer, academic. You see each difference first, and one undo takes everything back. Grey text suggests what comes next; Tab accepts it.
+- **Local by default.** Checking and completion only use engines on your computer. You can add your own API for stronger rewriting; **text is sent only when you click**.
+
+## Getting started
+
+1. Download the zip, unpack it anywhere except `Program Files`, and run `WriteLark.exe`. It sits in the notification area.
+2. In 设置 → 本地模型 (settings, local model) download the recommended model (2.5 GB). Without it you still get basic spelling and grammar checks, but no errors that need an understanding of the sentence, no completion and no rewriting.
+3. Browser: load the extension with the three steps in 设置 → 浏览器, then reload your pages.
+4. Word and other programs need no installation. Where WriteLark cannot read the text, select it and press **Ctrl+Alt+G**.
+5. Starting with Windows is a switch in 设置 → 程序.
+
+Settings, words and the model are in `data` in the program folder, so the folder can be moved as a whole. API keys are encrypted by Windows and must be entered again on another computer. The interface is in Chinese.
+
+Windows 10 or 11, 64-bit. The local model wants 4 GB of graphics memory; where it is too slow, WriteLark falls back to its fast checks. The program is not code-signed, so Windows may warn about an unknown publisher.
+
+## Limits
+
+- **Google Docs** draws its text, so an extension cannot read it. Select and use the hotkey.
+- Programs that draw their own interface (some chat programs) may not be readable either. Use the hotkey.
+- Code editors, terminals and password managers are left alone. Programs running as administrator are not supported.
+- A small local model rewrites less well than a large one. Read important texts again yourself.
+
+## Privacy
+
+Password and payment fields are never read. The log never contains your text. There is no telemetry. The program goes online in two cases only: you click to download the model, or you click a button that uses your API.
+
+## Building
+
+You need the .NET 10 SDK. `tools\fetch_engines.ps1` gets Harper and llama.cpp; `tools\publish.ps1` makes `publish\WriteLark`. See [AGENTS.md](AGENTS.md) for the structure and tests and [the log](docs/DEVLOG.en.md) for the state of the work.
+
+MIT licence. Components: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

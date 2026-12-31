@@ -84,7 +84,7 @@ public sealed class SettingsView : ScrollViewer
         if (!has) return Make.Card(Make.Stack(Make.Label("还没有安装"), Make.Label("推荐 " + ModelStore.Title + "。需要约 4 GB 显存；没有独立显卡也能用，但较慢。安装前仍可使用基础拼写和语法检查。", 12, Make.Text2).Gap(top: 2, bottom: 10), Make.Row(Make.Act("下载推荐模型", Download, SymbolRegular.ArrowDownload24, true), pick), Make.Label(_progress, 12, "SpellBrush")));
         var state = _engine.Local.State switch { LocalState.Ready => "已就绪", LocalState.Loading => "加载中…", LocalState.Failed => "没有启动成功：显存可能不够", _ => "待命，写英文时自动加载" };
         var idle = new ComboBox { Width = 120 }; foreach (var m in new[] { 5, 10, 30, 120 }) idle.Items.Add(new ComboBoxItem { Content = m < 60 ? $"{m} 分钟" : "2 小时", Tag = m, IsSelected = m == _engine.Settings.Current.ModelIdleMinutes }); idle.SelectionChanged += (_, _) => Set(x => x with { ModelIdleMinutes = (int)((ComboBoxItem)idle.SelectedItem).Tag });
-        return Make.Stack(Make.Card(Make.Stack(Make.Label(Path.GetFileName(file) + "　" + state), Make.Label("只监听本机，带随机密钥。", 12, Make.Text2).Gap(top: 2, bottom: 10), Make.Row(pick))).Gap(bottom: 6), Make.Setting("空闲多久后释放显存", "下次写英文时会重新加载，约 10 到 30 秒", idle));
+        return Make.Stack(Make.Card(Make.Stack(Make.Label(Path.GetFileName(file) + "　" + state), Make.Label("只监听本机，带随机密钥。", 12, Make.Text2).Gap(top: 2, bottom: 10), Make.Row(pick))).Gap(bottom: 6), Make.Setting("空闲多久后释放显存", "下次写英文时会重新加载，约 5 到 30 秒", idle));
     }
     private Action? _tick;
 
