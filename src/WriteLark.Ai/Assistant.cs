@@ -55,7 +55,7 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
         {
             var good = Corrector is null ? body : await Corrector(body, doc, ct).ConfigureAwait(false); if (TextTools.Lost(body, good).Count > 0) good = body;
             if (goal == "fix" && Corrector is not null && !UsesCloud || good.Count(char.IsWhiteSpace) < 2) return (good, []);
-            var (system, shots) = Prompts.Rewrite(goal, tone); if (item && !Regex.IsMatch(good, @"^(?:I|We|You|The|This|It|He|She|They)\b")) system += " The text is one bullet point of a list or résumé, about the writer. Keep it a fragment that starts with a verb or a noun, without I and without a full stop. Never turn it into a requirement."; string? best = null; List<string> doubts = []; var worst = 0;
+            var (system, shots) = Prompts.Rewrite(goal, tone.Level < 25 && char.IsUpper(good[0]) && good[^1] is '.' ? tone with { Level = 30 } : tone); /* written like a letter: may be loosened */ if (item && !Regex.IsMatch(good, @"^(?:I|We|You|The|This|It|He|She|They)\b")) system += " The text is one bullet point of a list or résumé, about the writer. Keep it a fragment that starts with a verb or a noun, without I and without a full stop. Never turn it into a requirement."; string? best = null; List<string> doubts = []; var worst = 0;
             for (var turn = 0; turn < 3; turn++)
             {
                 var sb = new StringBuilder(); var more = turn == 0 ? "" : " Your last answer was not acceptable: " + string.Join("; ", doubts.Take(6)) + ". Avoid this.";
@@ -194,6 +194,8 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
         if (!before.Contains('’')) text = text.Replace('’', '\'');
         // Never suggest facts that nobody wrote.
         if (Regex.IsMatch(text, @"\d{2,}|https?:|@|\[\d|\\cite|et al\.|\[[A-Z]|\b(?:Section|Table|Figure) \d") || Regex.IsMatch(text, @"\b(?:tomorrow|tonight|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|January|February|March|April|June|July|August|September|October|November|December)\b") || text.Trim().Length < 3) return "";
+        var own = Regex.Matches(trimmed.ToLowerInvariant(), @"[a-z']+").Select(m => m.Value).TakeLast(14).ToList(); var said = Regex.Matches(text.ToLowerInvariant(), @"[a-z']+").Select(m => m.Value).ToList();
+        if (said.Count > 0 && own.Count > 3 && said.Zip(said.Skip(1)).Any(p => own.Zip(own.Skip(1)).TakeLast(9).Contains(p) && p.First.Length + p.Second.Length > 4 && said.Count < 6)) return "";       // the writer's own words again
         var last = Regex.Match(trimmed, @"\w+(?:\s+\w+){2}$").Value;
         return last.Length > 0 && text.Contains(last, StringComparison.OrdinalIgnoreCase) ? "" : text;
     }

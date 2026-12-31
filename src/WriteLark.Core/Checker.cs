@@ -49,7 +49,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         var hidden = TextTools.Protected(text);
         issues = issues.Where(i => !hidden.Any(h => h.Touches(i.Start, Math.Max(i.End, i.Start + 1))) && Wanted(text, i, tone)).ToList();
         issues = Merge(issues);
-        var (show, skipped) = skips.Filter(context.DocId, context.Scope, issues);
+        var (show, skipped) = skips.Filter(context.DocId, context.Scope, issues, text);
         return new CheckResult(show, tone, Tips.For(text, tone, context), skipped, DeepReady, more);
     }
 
@@ -57,16 +57,17 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
     {
         if (i.Kind == IssueKind.Spelling && (Personal.Contains(i.Original) || _known.Contains(i.Original))) return false;
         if (i.Rule == "capital" && (AfterShort().IsMatch(text.AsSpan(Math.Max(0, i.Start - 12), Math.Min(12, i.Start))) || i.Start > 0 && text[..i.Start].TrimEnd(' ') is { Length: > 0 } lead && TextTools.IsCjk(lead[^1]))) return false;
-        if (tone.Mode == WritingMode.Chat || tone.Level < 25)
+        if (tone.Mode == WritingMode.Social && tone.Level < 45 && i.Rule is "capital" or "lower-i") return false;
+        if (tone.Mode == WritingMode.Chat && tone.Level < 45 || tone.Level < 25)
         {   // Friends do not mind these.
             if (i.Rule is "capital" or "lower-i" or "punctuation" or "question-mark" or "however-comma" or "apostrophe" or "space-before-comma" or "missing") return false;
             if (i.Fixes.Count > 0 && i.Fixes[0].Text.Equals(i.Original, StringComparison.OrdinalIgnoreCase)) return false;
-            if (i.Kind == IssueKind.Spelling && ChatWord().IsMatch(i.Original)) return false;
+            if (i.Kind != IssueKind.Style && ChatWord().IsMatch(i.Original.Trim())) return false;
         }
         return true;
     }
 
-    [GeneratedRegex(@"^(?:lol|lmao|rofl|omg|btw|idk|tbh|imo|imho|brb|cya|ya|yea|yeah|yep|nope|nah|thx|ty|np|pls|plz|gonna|wanna|gotta|kinda|sorta|lemme|gimme|dunno|cuz|coz|ur|u|r|bro|dude|sis|haha\w*|hehe\w*|hmm+|ahh*|ooh+|so{2,}|yes{2,}|no{2,}|we+ll|hey+|hi{2,}|luv|tmr|tmrw|tho|thru|bday|pic|pics|ikr|smh|fyi|asap|omw|ngl|fr|rn|jk|irl|ily|gn|gm|sup|wassup|y'all)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:lol|lmao|rofl|omg|btw|idk|tbh|imo|imho|brb|cya|ya|yea|yeah|yep|nope|nah|thx|ty|np|pls|plz|gonna|wanna|gotta|kinda|sorta|lemme|gimme|dunno|cuz|coz|ur|u|r|bro|dude|sis|haha\w*|hehe\w*|hmm+|ahh*|ooh+|so{2,}|yes{2,}|no{2,}|we+ll|hey+|hi{2,}|luv|tmr|tmrw|tho|thru|bday|pic|pics|ikr|smh|fyi|asap|omw|ngl|fr|rn|jk|irl|ily|n|sum|ttyl|k-?pop|smol|wuv|sm|dm|pov|af|ofc|obv|def|prob|probs|gonna|gn|gm|sup|wassup|y'all)$", RegexOptions.IgnoreCase)]
     private static partial Regex ChatWord();
     [GeneratedRegex(@"(?:\bcf|\be\.g|\bi\.e|\bvs|\bal|\betc|\bapprox|\bresp|\bFig|\bEq|\bNo|\b[A-Z]\w{0,2}\.[A-Z]\w{0,3}|\b[MB](?:Eng|Sc))\.\s*$")] private static partial Regex AfterShort();
 
@@ -246,8 +247,9 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
             if (e.Start + e.Length == before.Length && e.Text.TrimEnd('.', '!') == e.Old.TrimEnd('.', '!')) continue;     // a missing full stop while typing
             if (IsParallel(before, e) || e.Start > 0 && e.Old.Length > 1 && char.IsLower(e.Old[0]) && e.Text.Equals(e.Old, StringComparison.OrdinalIgnoreCase) && Small().IsMatch(e.Old)) continue;       // "B.Eng. in ..."
             if (IsName(before, e) || IsTaste(before, e) || !past && IsOnlyTense(before, e)) continue;
-            var (kind, rule, why) = Edits.Explain(e.Old, e.Text, book);
-            list.Add(new Issue(e.Start, e.Length, kind, rule, e.Old, [new Fix(e.Text, book.Gloss(e.Text))], why, "model"));
+            var (kind, rule, why) = Edits.Explain(e.Old, e.Text, book); var fix = e.Text;
+            if (kind == IssueKind.Spelling && !e.Old.Contains(' ') && fix.Length > 1 && fix[^1] is ',' or '.' or '!' && char.IsLetterOrDigit(e.Old[^1])) fix = fix.TrimEnd(',', '.', '!');      // "K-pop,": the word, not the mark after it
+            list.Add(new Issue(e.Start, e.Length, kind, rule, e.Old, [new Fix(fix, book.Gloss(fix))], why, "model"));
         }
         return list;
     }

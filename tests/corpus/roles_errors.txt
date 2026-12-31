@@ -16,3 +16,7 @@ form|At night I like to [play computer=>play computer games/play on the computer
 preposition|- Familiar [to=>with] Python and MATLAB
 word-choice|This project gave me [many experiences=>a lot of experience/much experience] in testing.
 preposition|I have worked there [since=>for] one year.
+chat|can u [borrow=>lend] me ur charger?
+chat|he [dont=>doesnt/doesn't] care about me anymore
+chat|i [am very like=>really like] the ending
+quantity|I have too [many homeworks=>much homework] this week.

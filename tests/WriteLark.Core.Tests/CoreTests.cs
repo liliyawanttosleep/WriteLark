@@ -48,6 +48,12 @@ public class SkipTests
         Assert.Empty(t.Filter("d", "p2", [Bad("gr8", 0)]).Show);
     }
 
+    [Fact] public void A_message_that_was_sent_with_the_hint_on_show_settles_the_word()
+    {
+        var clock = new Clock(); var t = new SkipTracker(clock); Assert.Single(t.Filter("d", "", [Bad("forgor", 12)], "tom said he forgor again").Show); clock.Now += TimeSpan.FromSeconds(3);
+        t.Filter("d", "", [], "lol"); Assert.Empty(t.Filter("d", "", [Bad("forgor", 4)], "lol forgor").Show);
+        t.Filter("e", "", [Bad("recieve", 2)], "I recieve your letter"); clock.Now += TimeSpan.FromSeconds(9); t.Filter("e", "", [], "I receive your letter"); Assert.Single(t.Filter("e", "", [Bad("recieve", 30)], "I receive your letter and I recieve").Show);      // corrected in between
+    }
     [Fact] public void Ignore_works_at_once() { var t = new SkipTracker(); t.Ignore("d", "teh", "spelling", true); Assert.Empty(t.Filter("d", "", [Bad("Teh", 0)]).Show); }
 }
 
