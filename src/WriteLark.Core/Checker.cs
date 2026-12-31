@@ -67,6 +67,7 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         // The sentence is still being written: its end is not judged yet.
         if (text[Math.Min(text.Length, i.End)..].Trim().Length == 0 && i.Original.Trim() is "," or ";" or ":" or "-" or "–") return false;
         if (i.Rule == "capital" && (AfterShort().IsMatch(text.AsSpan(Math.Max(0, i.Start - 12), Math.Min(12, i.Start))) || i.Start > 0 && text[..i.Start].TrimEnd(' ') is { Length: > 0 } lead && TextTools.IsCjk(lead[^1]))) return false;
+        if (i.Kind != IssueKind.Style && i.Original.Trim() is "u" or "U" or "ur" && i.Fixes.Count > 0 && !i.Fixes[0].Text.Trim().StartsWith("you", StringComparison.OrdinalIgnoreCase)) return false;
         if (i.Kind == IssueKind.Spelling && Stretched().IsMatch(i.Original) && tone.Mode is WritingMode.Chat or WritingMode.Social or WritingMode.General or WritingMode.Article) return false;
         if (tone.Level < 60 && i.Kind == IssueKind.Spelling && Regex.IsMatch(i.Original, "^(?:hbu|wbu|wyd|wya|appt|tmrw|tmr|gm|gn|luv|fam|msg|sry|sth|smth|abt|bday|pic|pics|vibin|lemme|ily|ofc|fyi|istg|smh)$", RegexOptions.IgnoreCase)) return false;
         if (tone.Mode == WritingMode.Social && tone.Level < 45 && i.Rule is "capital" or "lower-i") return false;
