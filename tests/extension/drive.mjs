@@ -7,6 +7,7 @@
 //   {"click":"更正式"}               click a button, card line or label drawn by WriteLark that contains the text   {"click":"改为","n":1}
 //   {"select":"some words"}          select these words in the focused field with the keyboard  {"wait":800}
 //   {"see":true}                     what WriteLark shows now       {"text":"#body"}  what is in the field        {"shot":"a.png"}   into <data>/shots
+//   {"sent":true}                what the extension asked the program since the last "sent"
 //   {"clickPage":"#send"}  {"eval":"document.title"}
 import fs from 'node:fs'; import path from 'node:path'; import { Browser, sleep, startSite, until } from './lib.mjs';
 const data = path.resolve(process.argv[2]), steps = JSON.parse(fs.readFileSync(process.argv[3], 'utf8')); const own = path.join(data, 'pages'), all = path.join(data, 'site'); fs.rmSync(all, { recursive: true, force: true }); fs.cpSync(path.join(import.meta.dirname, 'pages'), all, { recursive: true }); if (fs.existsSync(own)) fs.cpSync(own, all, { recursive: true });
@@ -24,6 +25,7 @@ const run = async s => {
     await page.wait('card', '', 4000); return (await page.find('card')).text; }
   if (s.click !== undefined) { const hits = await until(`something to click with "${s.click}"`, async () => { const l = (await page.drawn()).filter(e => e.text.includes(s.click) || (e.attributes.title ?? e.attributes['aria-label'] ?? '').includes(s.click)), best = l.filter(e => e.tag === 'button' || /fix|badge|chip/.test(e.class)); return (best.length ? best : l.slice(-1)).length > (s.n ?? 0) && (best.length ? best : l.slice(-1)); }, s.timeout ?? 6000), e = hits[s.n ?? 0], r = await page.box(e); await page.clickAt(r.x + r.w / 2, r.y + r.h / 2); return `clicked ${e.tag} "${e.text.slice(0, 80)}"`; }
   if (s.select) { const r = await page.eval(`(() => { const e = ${FIELD}, w = ${JSON.stringify(s.select)}; if ('selectionStart' in e) { const k = e.value.indexOf(w); if (k < 0) return null; e.setSelectionRange(k, k); return true; } const t = document.createTreeWalker(e, 4); for (let n; n = t.nextNode();) { const k = n.data.indexOf(w); if (k >= 0) { getSelection().collapse(n, k); return true; } } return null; })()`); if (!r) throw new Error('words not found (they must be within one text run)'); for (let k = 0; k < s.select.length; k++) await page.key('ArrowRight', 8); await page.key('Shift'); return page.eval('String(getSelection())'); }
+  if (s.sent) { const l = b.sent.splice(0); return l.map(m => `${m.type} ${JSON.stringify(m).slice(0, 160)}`).join('\n    '); }
   if (s.see) return see(); if (s.text) return page.eval(`(e => e.value ?? e.innerText)(document.querySelector(${JSON.stringify(s.text)}))`); if (s.eval) return page.eval(s.eval);
   if (s.shot) { const f = path.join(data, 'shots', path.basename(s.shot)); await page.shot(f); return f; } throw new Error('unknown step');
 };

@@ -52,7 +52,7 @@ public sealed class Api(Engine engine, Action showApp)
         var s = engine.Settings.Current; var place = Engine.PlaceOf(c); s.Locks.TryGetValue(place, out var here);
         return new
         {
-            version = typeof(Api).Assembly.GetName().Version!.ToString(3), active = engine.Active(c), engine.Paused, live = s.Live, offHere = engine.IsOffAt(c), completion = s.Completion && engine.Local.Installed,
+            version = typeof(Api).Assembly.GetName().Version!.ToString(3), active = engine.Active(c), engine.Paused, live = s.Live, offHere = engine.IsOffAt(c), completion = s.Completion && (engine.Local.Installed || engine.Local.Shared is not null),
             mode = here?.Mode ?? s.Mode, level = here?.Level ?? s.Level, lockedHere = here is not null, model = engine.Local.State, engineName = engine.Assistant.EngineName, cloud = engine.Assistant.UsesCloud, cloudSeesPage = s.CloudSeesPage,
             modes = Modes.All.Select(x => new { id = x.Key, name = x.Value.Name, level = x.Value.Level })
         };

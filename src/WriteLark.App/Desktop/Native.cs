@@ -28,6 +28,7 @@ internal static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint w, StringBuilder s, int n);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextW(nint w, StringBuilder s, int n);
     [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(int thread, ref GuiInfo i);
+    [DllImport("user32.dll")] private static extern nint GetAncestor(nint w, uint which);
     [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput i);
     [DllImport("user32.dll")] private static extern uint SendInput(uint n, Input[] i, int size);
     [DllImport("oleacc.dll")] private static extern int AccessibleObjectFromWindow(nint w, uint id, ref Guid iid, [MarshalAs(UnmanagedType.IDispatch)] out object? o);
@@ -40,7 +41,8 @@ internal static class Native
 
     public static string ClassOf(nint w) { var s = new StringBuilder(128); _ = GetClassNameW(w, s, 128); return s.ToString(); }
     public static string TitleOf(nint w) { var s = new StringBuilder(300); _ = GetWindowTextW(w, s, 300); return s.ToString(); }
-    public static nint FocusOf(nint w) { var i = new GuiInfo { Size = Marshal.SizeOf<GuiInfo>() }; return GetGUIThreadInfo(GetWindowThreadProcessId(w, out _), ref i) ? i.Focus : 0; }
+    /// <summary>The control with the focus, only if it is inside this window: with several Word windows the system may name one in another window.</summary>
+    public static nint FocusOf(nint w) { var i = new GuiInfo { Size = Marshal.SizeOf<GuiInfo>() }; return GetGUIThreadInfo(GetWindowThreadProcessId(w, out _), ref i) && GetAncestor(i.Focus, 2) == GetAncestor(w, 2) ? i.Focus : 0; }
     public static uint LastInputTime() { var i = new LastInput { Size = Marshal.SizeOf<LastInput>() }; return GetLastInputInfo(ref i) ? i.Time : 0; }
     public static nint Child(nint w, string cls) { nint hit = 0; EnumChildWindows(w, (c, _) => { if (ClassOf(c) != cls) return true; hit = c; return false; }, 0); return hit; }
 
