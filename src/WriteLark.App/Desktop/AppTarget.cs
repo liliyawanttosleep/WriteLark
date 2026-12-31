@@ -82,7 +82,8 @@ public sealed class AppTarget : ITarget
         var want = all.Substring(start, length); var head = all[..start];
         foreach (var n in new[] { start - Count(head), start }.Distinct())
         {
-            var r = _text.DocumentRange.Clone(); r.MoveEndpointByRange(TextPatternRangeEndpoint.End, r, TextPatternRangeEndpoint.Start); if (n > 0 && r.Move(TextUnit.Character, n) != n) continue;
+            var r = _text.DocumentRange.Clone(); if (n > 0 && r.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, n) != n) continue;
+            r.MoveEndpointByRange(TextPatternRangeEndpoint.End, r, TextPatternRangeEndpoint.Start);          // not Move(): WPF makes an empty range one character long
             if (length == 0) return r;
             foreach (var m in new[] { length - Count(want), length }.Distinct()) { var e = r.Clone(); e.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, m); if (e.GetText(-1) == want) return e; }
         }

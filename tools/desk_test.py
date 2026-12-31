@@ -1,7 +1,7 @@
 """Word and plain desktop programs against a trial copy, all on the invisible desktop: desk_test.py <data folder> [word|text|rich ...]"""
 import json, os, subprocess, sys, time
 sys.stdout.reconfigure(encoding='utf-8'); H = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(H); sys.path.insert(0, H); import ui
-data = os.path.abspath(sys.argv[1]); wanted = sys.argv[2:] or ['word', 'text', 'rich']; results = []
+data = os.path.abspath(sys.argv[1]); wanted = sys.argv[2:] or ['word', 'text', 'rich', 'wpf']; results = []
 app = lambda *a, t=20: ui.call(data, *map(str, a), timeout=t)
 def bg(*a): return subprocess.run(['powershell', '-NoProfile', '-File', os.path.expanduser('~/.claude/standards/tools/bg.ps1'), *a], capture_output=True, text=True, env=dict(os.environ, DOTNET_ROOT='D:\\Tools\\dotnet')).stdout.strip()
 def rig_for(name):
@@ -37,6 +37,15 @@ def common(rig, name):
 for name in wanted:
     rig = rig_for(name); closed = False
     try:
+        if name == 'wpf':
+            app('watch', rig('wpf').split()[0])
+            def read_and_place():
+                text = 'I recieve your letter yesterday.\nShe go home every day.'; rig('set', text); s = until('underlines', lambda s: 'recieve' in words(s) and 'go' in words(s)); app('live-shot', os.path.join(data, 'wpf-sheet.png'), 'sheet')
+                for p, at in zip(s['places'], (2, text.index('go') + 1)):          # + 1: the line break has two characters there
+                    x, y = map(float, p['rects'][0].split(' ')[0].split(',')); wx, wy = map(float, rig('at', at).split(',')); assert abs(x - wx) <= 3 and abs(y - wy) <= 4, (p, wx, wy)
+                return s['places']
+            def presses_no_keys(): app('live-card', 0); app('click', '改为 received'); time.sleep(.4); assert 'recieve' in rig('get') and 'received' not in rig('get'), rig('get')
+            test('wpf: read_and_place', read_and_place); test('wpf: presses_no_keys (trial copy)', presses_no_keys); continue
         window = rig('word' if name == 'word' else 'form', *([] if name == 'word' else [name])).split(); app('watch', window[0]); common(rig, name)
         if name == 'word':
             def format_and_fields():

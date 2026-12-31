@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Plays the user of Word or of a plain desktop program on the invisible test desktop. -->
-  <PropertyGroup><OutputType>WinExe</OutputType><UseWindowsForms>true</UseWindowsForms><ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode></PropertyGroup>
+  <PropertyGroup><OutputType>WinExe</OutputType><UseWindowsForms>true</UseWindowsForms><UseWPF>true</UseWPF><ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode></PropertyGroup>
 </Project>

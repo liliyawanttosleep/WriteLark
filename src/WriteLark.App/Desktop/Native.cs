@@ -48,7 +48,8 @@ internal static class Native
     public static object? ObjectModel(nint w) { var iid = new Guid("00020400-0000-0000-C000-000000000046"); return AccessibleObjectFromWindow(w, 0xFFFFFFF0, ref iid, out var o) == 0 ? o : null; }
 
     private static Input Vk(int vk, bool up) => new() { Type = 1, Key = new() { Vk = (ushort)vk, Flags = up ? 2u : 0 } };
-    private static bool Send(List<Input> list) => SendInput((uint)list.Count, [.. list], Marshal.SizeOf<Input>()) == list.Count;
+    /// <summary>A trial copy never presses keys: they could end up in what the user is doing.</summary>
+    private static bool Send(List<Input> list) => !WriteLark.App.App.IsTrial && SendInput((uint)list.Count, [.. list], Marshal.SizeOf<Input>()) == list.Count;
     /// <summary>Types text without depending on the keyboard layout or an input method.</summary>
     public static bool Type(string text)
     {
