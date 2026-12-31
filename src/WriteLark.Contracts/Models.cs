@@ -17,13 +17,14 @@ public sealed record Issue(int Start, int Length, IssueKind Kind, string Rule, s
 }
 
 /// <summary>Where the text is being written. Used on this computer only, to guess the scene.</summary>
-public sealed record FieldContext(string Host = "", string App = "", string Title = "", string Nearby = "", string DocId = "", string Scope = "");
+public sealed record FieldContext(string Host = "", string App = "", string Title = "", string Nearby = "", string DocId = "", string Scope = "", int Caret = 0);
 
 /// <param name="Level">0-100: formality, or academic density when Mode is Academic.</param>
 /// <param name="Auto">False = the user chose it; it then wins over every guess.</param>
 public sealed record Tone(WritingMode Mode, int Level, bool Auto = true, string Reason = "", string Section = "", string Citation = "");
 
-public sealed record CheckResult(IReadOnlyList<Issue> Issues, Tone Tone, IReadOnlyList<string> Tips, IReadOnlyList<string> Skipped, bool DeepAvailable);
+/// <param name="More">A long text was only partly read by the model yet: ask again to get the rest.</param>
+public sealed record CheckResult(IReadOnlyList<Issue> Issues, Tone Tone, IReadOnlyList<string> Tips, IReadOnlyList<string> Skipped, bool DeepAvailable, bool More = false);
 
 public static class Modes
 {

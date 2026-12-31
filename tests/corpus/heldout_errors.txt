@@ -1,0 +1,161 @@
+# Held-out errors, written blind: category|sentence with [wrong=>right1/right2]; empty right side = delete, empty left side = insert
+spelling|I have [recieved=>received] your application and will reply by Friday.
+spelling|The [goverment=>government] announced a new housing policy last month.
+spelling|Please find the revised [scedule=>schedule] attached to this email.
+spelling|It is [definately=>definitely] worth visiting Suzhou in the spring.
+spelling|Our laboratory has bought new [equipement=>equipment] for measuring soil moisture.
+spelling|My roommate comes from a small town near the [Meditteranean=>Mediterranean] Sea.
+spelling|The difference between the two groups was not [statisticaly=>statistically] significant.
+spelling|We sincerely apologise for any [inconvinience=>inconvenience] this delay may have caused.
+spelling|I really [apreciate=>appreciate] your help with my visa documents.
+spelling|I [beleive=>believe] that the meeting will be held [tommorow=>tomorrow] afternoon.
+spelling|She is responsible for the [maintainance=>maintenance] of all the [labratory=>laboratory] computers.
+spelling|The [enviromental=>environmental] impact of the dam is discussed in the third chapter.
+spelling|can u send me the [adress=>address] of the hotel?
+spelling|Several [reserchers=>researchers] have questioned whether the original sample was large enough to support such a broad conclusion.
+spelling|The [restaraunt=>restaurant] near my office serves [delicous=>delicious] noodles.
+agreement|My brother now [work=>works] in a bank in Shenzhen.
+agreement|The quality of the products that we ordered from the two suppliers [were=>was/is] disappointing.
+agreement|Each of the participants [were=>was] asked to complete a short questionnaire before the experiment.
+agreement|There [is=>are] three reasons why I am interested in this position.
+agreement|One of my colleagues [have=>has] already booked the hotel for us.
+agreement|The number of international students at British universities [have=>has] increased sharply since 2010.
+agreement|She [don't=>doesn't/does not] like coffee, but her husband [drink=>drinks] it every morning.
+agreement|The differences between the old system and the new one [is=>are] shown in Table 2.
+agreement|Everyone in our department [know=>knows] how hard you have worked.
+agreement|This model, together with its two extensions, [perform=>performs/performed] well on small datasets.
+agreement|My parents [is=>are] coming to visit me next week, and my aunt [want=>wants] to join them.
+agreement|[Do=>Does] your sister still live in Toronto?
+agreement|Both the manager and her assistant [was=>were] absent from yesterday's meeting.
+agreement|The city [have=>has] many parks, and most of them [is=>are] free.
+agreement|The proposal submitted last Tuesday by the three junior members of the marketing team [contain=>contains/contained] several good ideas.
+article|She is [=>a ]nurse in a children's hospital.
+article|I had [a=>an] interview with a software company this morning.
+article|He hopes to study at [an=>a] university in Scotland after graduation.
+article|This is [=>the ]best film I have seen this year.
+article|It took us almost [a=>an] hour to find the right platform.
+article|Nowadays, [the =>]social media plays an important role in the way young people communicate.
+article|My uncle was [=>an ]engineer before he opened his own shop.
+article|She gave me [a=>an] apple, and I gave her [=>a ]banana.
+article|We conducted [a=>an/the] experiment in [=>a /the ]quiet room.
+article|After three difficult matches, our team reached [=>the ]final round of the competition.
+article|Could you give me [=>a ]ride to the airport on Sunday?
+article|Please send me [a=>an/the] updated version of the contract before noon.
+article|Please turn off [=>the ]lights when you leave the office.
+article|My father is [=>a ]doctor, and my mother is [=>an ]accountant.
+article|Over the past twenty years, the Internet has become [=>an ]essential part of modern education.
+plural|I have two [sister=>sisters] and one brother.
+plural|Many [student=>students] in my class stay up late to finish their homework.
+plural|My former manager gave me some useful [advices=>advice] about my career.
+plural|The report contains a lot of [informations=>information] but very few [example=>examples].
+plural|This is one of the most popular [restaurant=>restaurants] in the city.
+plural|We compared the two [method=>methods] on five public datasets.
+plural|These [shoe=>shoes] cost me three hundred [yuans=>yuan].
+plural|Three [childs=>children] were playing football in front of the library.
+plural|The factory has replaced most of its old [equipments=>equipment] this year.
+plural|Several [factor=>factors], including price and location, influence the decisions of first-time buyers.
+plural|I have been learning English for more than ten [year=>years].
+plural|All of my [friend=>friends] have visited at least three [country=>countries].
+plural|The patients who received the new drug reported fewer [symptom=>symptoms] after two weeks of treatment.
+plural|He has a wide range of [skill=>skills] in web development and data analysis.
+plural|Both [hypothesis=>hypotheses] were supported by the survey results.
+tense|I [see=>saw] a very good movie last night.
+tense|We [have met=>met] in Beijing three years ago.
+tense|When I was a child, my grandmother [tells=>told/used to tell/would tell] me stories every evening.
+tense|He [lives=>has lived/has been living] here since 2015.
+tense|Yesterday I [go=>went] to the supermarket and [buy=>bought] some fruit.
+tense|If it [will rain=>rains] tomorrow, we will stay at home.
+tense|I will call you as soon as I [will arrive=>arrive] at the station.
+tense|By the time we got to the cinema, the film [has=>had] already started.
+tense|The samples were collected in March and [are=>were] analysed two weeks later.
+tense|She [is=>was] watching TV when the phone [ring=>rang].
+tense|The team [finish=>finished] the project two weeks ago, and the client was very satisfied.
+tense|Last summer my cousin [comes=>came] to stay with us, and we [have=>had] a wonderful time together.
+tense|I [am working=>have been working/have worked] for this company for five years.
+tense|In 2019, after two years of careful planning, the firm [opens=>opened] its first overseas office in Singapore.
+tense|He promised yesterday that he [will=>would] send the documents to our lawyer.
+verbform|I am looking forward to [meet=>meeting] you in person.
+verbform|The travel agent suggested [to take=>taking] the early train.
+verbform|He didn't [went=>go] to the party last Saturday.
+verbform|You should [to talk=>talk] to your supervisor about this problem.
+verbform|My mother made me [to clean=>clean] the kitchen.
+verbform|This paper aims to [exploring=>explore] the relationship between sleep and memory.
+verbform|I enjoy [play=>playing] basketball with my classmates after school.
+verbform|The window was [broke=>broken] by the strong wind and has not been [repair=>repaired] yet.
+verbform|We have [chose=>chosen] the blue design for the new packaging.
+verbform|I want [buy=>to buy] a new phone, but I can't [affording=>afford] it.
+verbform|The committee decided [postponing=>to postpone] the conference until September.
+verbform|The survey was [conduct=>conducted] among 320 employees from four different factories.
+verbform|He avoided [to answer=>answering] my question and kept [look=>looking] at his phone.
+verbform|After [finish=>finishing/having finished/she finished] the report, she sent it to the whole team.
+verbform|The engineers spent three months [to test=>testing] the new braking system.
+preposition|I am very interested [on=>in] your research project.
+preposition|The meeting will start [in=>at] 3 p.m. on Thursday.
+preposition|We will discuss [about =>]the budget at the next meeting.
+preposition|She is good [in=>at] mathematics but afraid [with=>of] public speaking.
+preposition|He was born [in=>on] 12 May 1998.
+preposition|The final price depends [of=>on/upon] the size of the order.
+preposition|I arrived [to=>in] London [in=>on] Monday.
+preposition|My flat is quite different [with=>from/to/than] yours.
+preposition|Thank you [of=>for] your patience during this difficult time.
+preposition|Please reply [=>to ]my email as soon as possible.
+preposition|According [with=>to] the latest survey, most commuters prefer the subway.
+preposition|The assistant manager is responsible [of=>for] training new staff.
+preposition|I have been waiting [=>for ]you [since=>for] two hours.
+preposition|The treatment had a significant effect [to=>on/upon] the growth rate of the plants.
+preposition|We went [to =>]home right after the concert.
+confusable|[Your=>You're/You are] welcome to join us for dinner tonight.
+confusable|The company has lost [it's=>its] most important client.
+confusable|This year's sales are much higher [then=>than] last year's.
+confusable|I don't know [weather=>whether/if] he will accept the offer.
+confusable|The new law will [effect=>affect] thousands of small companies.
+confusable|[Their=>There] are still some problems with the heating system.
+confusable|Don't [loose=>lose] your passport while you are travelling.
+confusable|[Its=>It's/It is] too late to change [you're=>your] order.
+confusable|He gave me a useful piece of [advise=>advice] before the exam.
+confusable|The school's [principle=>principal] welcomed the new students in the main hall.
+confusable|Could you please [borrow=>lend] me your dictionary for a day?
+confusable|The room was so [quite=>quiet] that we could hear the clock.
+confusable|I [except=>accept] your apology, but please be more careful [form=>from] now on.
+confusable|All the participants [accept=>except/but/except for] one completed the second stage of the study.
+wordform|She speaks English very [fluent=>fluently].
+wordform|Thank you for your [kindly=>kind] help.
+wordform|The rapid [develop=>development] of electric vehicles has changed the car industry.
+wordform|I was [exciting=>excited] when I heard the news about your promotion.
+wordform|This method is more [efficiency=>efficient] than the traditional one.
+wordform|He is a [responsibility=>responsible] person who always meets deadlines.
+wordform|The lecture was so [bored=>boring] that several students fell asleep.
+wordform|The [important=>importance] of sleep is often ignored by [success=>successful] people.
+wordform|There is a strong [correlate=>correlation] between income and life expectancy in these countries.
+wordform|The two systems are [complete=>completely] different in design.
+wordform|Unfortunately, the printer on the second floor doesn't work [proper=>properly].
+wordform|I am [confidence=>confident] that my [experienced=>experience] in marketing will benefit your team.
+wordform|We are grateful for the financial [supportive=>support] provided by the university.
+wordform|His [behave=>behaviour/behavior] at the party surprised everyone.
+structure|Although he was tired, [but =>]he kept working until midnight.
+structure|There [have=>are] many tall buildings in my hometown.
+structure|I [very like=>like/really like/very much like] this song.
+structure|Because the train was late, [so =>]we missed the opening speech.
+structure|Could you tell me where [is the station=>the station is]?
+structure|This exercise is [more easier=>easier/much easier] than the last one.
+structure|She is the [most tallest=>tallest] girl in our class and runs [more faster=>faster/much faster] than the boys.
+structure|I don't know what [does this word mean=>this word means].
+structure|Never [I have=>have I] seen such a beautiful lake.
+structure|The film was [enough good=>good enough] to watch twice.
+structure|The reason why the experiment failed is [because of=>that/because] the temperature was not controlled.
+structure|Although the hotel was expensive, [but =>]the rooms were not [enough big=>big enough] for a family.
+structure|I [am agree=>agree] with your suggestion about the new logo.
+structure|It is a book [that it changed=>that changed/which changed/that has changed/which has changed] my life.
+punctuation|My [friends=>friend's/friends'] car broke down on the motorway.
+punctuation|However[=>,] the results should be interpreted with caution because the sample was small.
+punctuation|[Dont=>Don't/Do not] forget to bring your student card.
+punctuation|The shop was [closed, we=>closed, so we/closed. We/closed; we/closed, and we] went home.
+punctuation|What time does the last bus leave[.=>?]
+punctuation|When the rain stopped[=>,] we walked back to the hotel along the river.
+punctuation|The [childrens=>children's] library is on the ground floor.
+punctuation|We need pens[ ,=>,] paper and a stapler for the workshop.
+punctuation|In addition[=>,] the software supports four languages.
+punctuation|I [cant=>can't/cannot/can not] come tonight because [Im=>I'm/I am] still at work.
+punctuation|[Lets=>Let's/Let us] meet at six if [thats=>that's/that is] fine with you.
+punctuation|Please send me the invoice by Friday[。=>.]
+punctuation|After the lecture[=>,] we had lunch in my [brothers=>brother's/brothers'] restaurant.

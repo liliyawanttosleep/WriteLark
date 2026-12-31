@@ -82,6 +82,8 @@ public sealed class WordBook : IDisposable
             var meaning = Better.GetValueOrDefault(entry.Lemma) ?? Find(entry.Lemma)?.Zh;
             if (!string.IsNullOrEmpty(meaning)) return meaning;
         }
+        // "writing" in "I am writing": the verb, unless the word is common in its own right (meeting, building).
+        if (entry.Lemma.Length > 0 && Find(entry.Lemma) is { Rank: > 0 } b && b.Is('v') && entry.Rank > b.Rank * 2.5 && (b.Forms.GetValueOrDefault('i') == entry.Word || b.Forms.GetValueOrDefault('d') == entry.Word || b.Forms.GetValueOrDefault('p') == entry.Word)) return Better.GetValueOrDefault(entry.Lemma) ?? b.Zh;
         return entry.Zh;
     }
 

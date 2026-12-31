@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>WriteLark</AssemblyName>
+    <RootNamespace>WriteLark.App</RootNamespace>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <StartupObject>WriteLark.App.Program</StartupObject>
+    <ApplicationIcon Condition="Exists('../../assets/app.ico')">../../assets/app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Engines>$(MSBuildThisFileDirectory)../../data/downloads/</Engines>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WriteLark.Contracts/WriteLark.Contracts.csproj" />
+    <ProjectReference Include="../WriteLark.Core/WriteLark.Core.csproj" />
+    <ProjectReference Include="../WriteLark.Ai/WriteLark.Ai.csproj" />
+    <PackageReference Include="WPF-UI" />
+    <PackageReference Include="Hardcodet.NotifyIcon.Wpf" />
+    <Using Include="System.IO" />
+    <Resource Include="../../assets/app.ico" Link="Assets/app.ico" Condition="Exists('../../assets/app.ico')" />
+    <InternalsVisibleTo Include="WriteLark.App.Tests" />
+  </ItemGroup>
+  <!-- Engines and the extension go beside the exe; see tools/fetch_engines.ps1. -->
+  <ItemGroup>
+    <None Include="../../assets/dict.db;../../assets/extra-words.txt" Link="engine/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Engines)x-harper/harper-ls.exe" Link="engine/harper-ls.exe" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Engines)x-llama/llama-server.exe;$(Engines)x-llama/*.dll;$(Engines)x-llama/LICENSE*" Exclude="$(Engines)x-llama/ggml-rpc.dll" Link="engine/llama/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../extension/**" Exclude="../../extension/key.txt" Link="extension/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

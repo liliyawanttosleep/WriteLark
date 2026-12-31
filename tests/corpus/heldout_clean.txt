@@ -1,0 +1,141 @@
+# Held-out clean text, written blind: scene|perfectly correct text; anything flagged here is a false alarm
+casual|lol i can't believe you actually said that to him
+casual|omw, be there in 10
+casual|wanna grab hotpot tonight? my treat
+casual|haha no worries, take your time
+casual|ngl that movie was way better than i expected
+casual|idk, ask Xiaoming, he's the one who booked it
+casual|Happy birthday, Zhang Wei! Hope you have a great one 🎉
+casual|gonna be late, the metro's packed again
+casual|tbh I used to hate coriander, but now I put it on everything.
+casual|u up? got some gossip for you
+casual|Sorry, just saw this! Yeah, Saturday works for me.
+casual|Could you help me move this sofa on Sunday? I'll buy you a beer.
+casual|brb, mum's calling
+casual|That's so sweet of you, thanks a million!
+casual|We're all set for Chengdu, can't wait to see the pandas
+casual|Been there, done that. Never again.
+casual|k, see you at Lele's place around 7ish
+casual|He's not coming, is he? Fingers crossed.
+email|Hi Siobhan, thanks for getting back to me so quickly.
+email|I look forward to your reply.
+email|I am looking forward to the workshop in Hangzhou next month.
+email|Please let me know if either of these times suits you.
+email|Dear Professor Nguyen, I hope this message finds you well.
+email|Should you have any questions, please do not hesitate to contact me.
+email|As discussed, I've attached the minutes of Monday's meeting, along with the updated slides.
+email|Just a quick reminder that rent is due on the 1st.
+email|I would appreciate it if you could confirm receipt of this email.
+email|Many thanks for your help with this; it is much appreciated.
+email|Had I known about the change, I would have told you sooner.
+email|Would it be possible to move our call from 9:30 a.m. to 2 p.m. CET?
+email|My student ID is 20231457, and I am in Dr O'Connor's Tuesday group.
+email|Kind regards, Liu Yifei
+email|I'm writing to ask whether the deadline could be extended by two days, as I have been ill since Sunday.
+email|Please ignore my previous email; the correct file is budget_v3.xlsx.
+email|FYI, the office will be closed from 1 to 7 October for the National Day holiday.
+email|Neither Tom nor I am available on Friday, but Wednesday is fine.
+business|The board recommends that the CEO step down by the end of the year.
+business|Revenue rose 12.5% year on year to $4.3 million in Q3.
+business|Siemens and Huawei have both signed the memorandum of understanding.
+business|The team is confident that it can deliver the prototype on schedule.
+business|We propose that the contract be renewed for a further 24 months.
+business|Goods must be returned within 30 days of purchase, unless otherwise agreed in writing.
+business|Our Shanghai office handles procurement, whereas logistics is managed from Rotterdam.
+business|Attached is the quotation for 500 units, FOB Ningbo.
+business|The number of support tickets has fallen, and a number of customers have written to thank us.
+business|Not only did the campaign reach its target, but it also came in under budget.
+business|Ten thousand dollars is a lot of money for a company of our size.
+business|The new CRM went live on 3 March; no major issues have been reported so far.
+business|It is essential that every supplier sign the code of conduct.
+business|Johnson & Johnson's shares closed slightly lower on Thursday.
+business|Let's touch base next week and iron out the remaining details.
+business|All invoices are payable net 60, with a 2% discount for payment within ten days.
+business|The news from our distributors in Vietnam is encouraging.
+job|Led a team of six engineers and cut build times by 40%.
+job|Proficient in Python, SQL and Tableau; working knowledge of R.
+job|BSc in Applied Mathematics, Wuhan University, 2018–2022
+job|Fluent in Mandarin and English; conversational Cantonese.
+job|I am writing to apply for the position of data analyst advertised on LinkedIn.
+job|Having worked in retail for eight years, I am used to dealing with demanding customers.
+job|Designed and launched an onboarding programme for new hires.
+job|References available upon request.
+job|My current role involves negotiating with suppliers and preparing monthly forecasts.
+job|I would welcome the opportunity to discuss how my background fits your needs.
+job|Managed a budget of £250k and reported directly to the CFO.
+job|Winner of the 2021 Outstanding Graduate Award
+job|Volunteer interpreter, Hangzhou Asian Games, September–October 2023
+job|What attracted me to Unilever was its commitment to sustainability.
+job|Among my strengths are attention to detail and the ability to stay calm under pressure.
+job|I left the company because I wanted to work closer to home, not because I was unhappy there.
+job|Increased organic traffic from 20,000 to 75,000 monthly visits within a year.
+essay|Were I given the chance to live anywhere, I would still choose my hometown.
+essay|Some people argue that zoos are cruel; others believe they protect endangered species.
+essay|Only by reading widely can students develop a rich vocabulary.
+essay|It is high time that governments took the problem of plastic waste seriously.
+essay|The more we rely on machines, the less we practise doing things ourselves.
+essay|On the one hand, tourism creates jobs; on the other hand, it puts pressure on local resources.
+essay|As Confucius is said to have remarked, "Real knowledge is to know the extent of one's ignorance."
+essay|My grandfather, who had never been to school, taught himself to read at the age of forty.
+essay|What matters most is not how much money we earn but how we spend our time.
+essay|Little did I know that this short trip would change the way I saw the world.
+essay|If everyone were to use public transport, our cities would be far quieter.
+essay|Two years is a long time to be away from one's family.
+essay|Children who are used to getting everything they want often find it hard to share.
+essay|In conclusion, although technology has made communication easier, it cannot replace face-to-face conversation.
+essay|The elderly are often lonely, and the young are often too busy to notice.
+essay|There is no denying that exams cause stress, yet few teachers can suggest a fairer alternative.
+essay|Hardly had the bell rung when the students rushed out of the classroom.
+essay|To my surprise, the police were friendly and helped us find our way back to the hostel.
+academic|The data were analysed using a two-way ANOVA, with p < 0.05 considered significant.
+academic|These data suggest that sleep quality mediates the effect of stress on memory (Walker et al., 2017).
+academic|Let $X_1, \dots, X_n$ be i.i.d. random variables with finite variance $\sigma^2$.
+academic|As shown in Fig. 3, the loss converges after approximately 200 epochs.
+academic|We fine-tune BERT on the training set and report the mean F1 score over five random seeds.
+academic|Suppose that $f$ is continuous on $[a, b]$; then $f$ attains its maximum.
+academic|The estimator is unbiased, i.e., its expected value equals the true parameter.
+academic|Participants were randomly assigned to one of three conditions.
+academic|None of the coefficients in Model 2 differ significantly from zero.
+academic|Previous studies \cite{chen2019, smith2021} have focused primarily on urban populations.
+academic|Mice were housed at 22 °C under a 12-hour light-dark cycle and given food ad libitum.
+academic|The hypothesis that larger firms innovate more is not supported by our results.
+academic|It is worth noting that heteroscedasticity does not bias the OLS estimates themselves.
+academic|Whether these findings generalize to other languages remains an open question.
+academic|To the best of our knowledge, this is the first study to examine the phenomenon in rural Gansu.
+academic|The remainder of this paper is organized as follows.
+academic|A total of 1,204 questionnaires were distributed, of which 987 (82.0%) were returned.
+academic|The criterion proposed by Akaike penalizes the number of parameters, whereas cross-validation estimates prediction error directly.
+social|Just finished my first half marathon! 2:04:31 and I can barely walk 😅
+social|New blog post: five things I wish I'd known before moving to Berlin
+social|Throwback to summer 2019 in Qingdao. Take me back! #travel
+social|Unpopular opinion: pineapple belongs on pizza.
+social|So proud of my little sister, who got into Tsinghua today!
+social|Anyone else having trouble logging in to WeChat this morning?
+social|Coffee first, questions later.
+social|Big thanks to everyone who came to the opening last night.
+social|Can we talk about how good the new Mitski album is?
+social|Three years sober today. One day at a time.
+social|If I were a cat, I'd sleep all day too.
+social|Highly recommend this place if you're ever in Kyoto: great ramen, tiny queue.
+general|My sister has lived in Edinburgh since she got married.
+general|The jury have not yet agreed on a verdict.
+general|She insisted that he see a doctor at once.
+general|There used to be a bookshop where the bank is now.
+general|My glasses are on the kitchen table, next to your keys.
+general|The film, directed by Ang Lee, won three Golden Globes.
+general|He had his hair cut before the wedding.
+general|Did you hear the baby cry last night?
+general|Physics was my favourite subject at school.
+general|"I'd rather you didn't smoke in here," said the landlady.
+general|The staff were asked to leave the building when the alarm went off.
+general|Bread and butter is all I want for breakfast.
+social|Whoever left a blue umbrella on the 47 bus, I've handed it in to the driver.
+social|Day 12 of learning the guitar and my fingers hurt like hell
+social|Not me crying over a dog food advert at 8 a.m.
+social|Does anybody know a good dentist in Pudong? Asking for a friend.
+social|Moved house, changed jobs, adopted a cat: what a year it's been!
+general|The box of old photographs that my aunt found in the attic is now in my room.
+general|On the hill stood a small temple surrounded by pine trees.
+general|He works hard, but he hardly ever complains.
+general|A couple of my friends are thinking of buying an e-bike.
+general|The weather was awful, so we ended up playing cards and drinking tea all afternoon.

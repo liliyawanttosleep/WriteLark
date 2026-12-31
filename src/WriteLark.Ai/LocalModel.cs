@@ -71,7 +71,7 @@ public sealed class LocalModel : ISentenceCorrector, IAsyncDisposable
             int port; using (var l = new TcpListener(IPAddress.Loopback, 0)) { l.Start(); port = ((IPEndPoint)l.LocalEndpoint).Port; }
             var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
             var info = new ProcessStartInfo(_server) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true, WorkingDirectory = Path.GetDirectoryName(_server)! };
-            foreach (var a in new[] { "-m", _model()!, "--host", "127.0.0.1", "--port", port.ToString(), "-ngl", "99", "-c", "16384", "-np", "3", "--jinja", "--no-webui" }) info.ArgumentList.Add(a);
+            foreach (var a in new[] { "-m", _model()!, "--host", "127.0.0.1", "--port", port.ToString(), "-ngl", "99", "-c", "16384", "-np", "3", "--jinja", "--no-webui", "--cache-ram", "0" }) info.ArgumentList.Add(a);
             info.Environment["LLAMA_API_KEY"] = key;     // not on the command line, where other programs could read it
             _process = Process.Start(info)!;
             ChildProcesses.Add(_process);
@@ -123,11 +123,14 @@ public sealed class LocalModel : ISentenceCorrector, IAsyncDisposable
     }
 
     /// <summary>Plain continuation of the text, for the grey words after the cursor.</summary>
-    public async Task<string> ContinueAsync(string prompt, int maxTokens, CancellationToken ct)
+    /// <param name="kind">"an everyday email". A Qwen model is put into the middle of its own answer, which keeps the tone of good English.</param>
+    public async Task<string> ContinueAsync(string prompt, string kind, int maxTokens, CancellationToken ct)
     {
         if (!Ready) return "";
+        if (Path.GetFileName(_model() ?? "").Contains("qwen", StringComparison.OrdinalIgnoreCase))
+            prompt = $"<|im_start|>system\nYou write fluent, natural English.<|im_end|>\n<|im_start|>user\nWrite {kind}. Say things a person would really write next; no placeholders.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n{prompt.TrimStart().Replace("<|", "< |")}";
         var text = new StringBuilder();
-        var body = new JsonObject { ["prompt"] = prompt, ["n_predict"] = maxTokens, ["temperature"] = 0.2, ["repeat_penalty"] = 1.1, ["stream"] = true, ["cache_prompt"] = true, ["stop"] = new JsonArray("\n") };
+        var body = new JsonObject { ["prompt"] = prompt, ["n_predict"] = maxTokens, ["temperature"] = 0.2, ["repeat_penalty"] = 1.1, ["stream"] = true, ["cache_prompt"] = true, ["stop"] = new JsonArray("\n", "<|im_end|>") };
         try { await foreach (var data in StreamAsync("/completion", body, ct).ConfigureAwait(false)) text.Append((string?)data["content"]); }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException) { return ""; }
         return text.ToString();

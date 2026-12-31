@@ -78,8 +78,8 @@ public sealed class Assistant(LocalModel local, Cloud cloud, Func<CloudConfig?> 
         if (Regex.IsMatch(line, @"^\s*(?:dear|hi|hello|hey)\b[^,]*$", RegexOptions.IgnoreCase) || Regex.Count(line, @"\w+") < 2) return "";
         var trimmed = before.TrimEnd(' ');           // a trailing space makes the model produce odd tokens
         var inWord = trimmed.Length == before.Length && char.IsLetterOrDigit(before[^1]);
-        var text = await local.ContinueAsync(trimmed, 18, ct).ConfigureAwait(false);
-        text = Regex.Replace(text, @"[\u3400-\u9fff].*$", "");
+        var text = await local.ContinueAsync(trimmed, Prompts.Describe(tone), 18, ct).ConfigureAwait(false);
+        text = Regex.Replace(Regex.Replace(text, @"[\u3400-\u9fff].*$", ""), @"^\s+", " ");
         // Stop at the end of the sentence, or at the last whole word.
         var end = Regex.Match(text, @"[.!?](?=\s|$)");
         if (end.Success) text = text[..(end.Index + 1)];
@@ -87,8 +87,9 @@ public sealed class Assistant(LocalModel local, Cloud cloud, Func<CloudConfig?> 
         if (inWord && text.Length > 0 && char.IsLetterOrDigit(text[0]) && text.IndexOf(' ') is var w && w > 12) return "";
         if (!inWord && trimmed.Length < before.Length) text = text.TrimStart();
         else if (!inWord && text.Length > 0 && char.IsLetterOrDigit(text[0]) && trimmed.Length == before.Length) text = " " + text;
+        if (!before.Contains('’')) text = text.Replace('’', '\'');
         // Never suggest facts that nobody wrote.
-        if (Regex.IsMatch(text, @"\d{2,}|https?:|@|\[\d|\\cite|et al\.") || text.Trim().Length < 3) return "";
+        if (Regex.IsMatch(text, @"\d{2,}|https?:|@|\[\d|\\cite|et al\.|\[[A-Z]") || text.Trim().Length < 3) return "";
         var last = Regex.Match(trimmed, @"\w+(?:\s+\w+){2}$").Value;
         return last.Length > 0 && text.Contains(last, StringComparison.OrdinalIgnoreCase) ? "" : text;
     }

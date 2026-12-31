@@ -64,7 +64,8 @@ public static class SceneDetector
     {
         var all = text + "\n" + context.Nearby;
         var chatty = Count(text, @"\b(?:lol|haha+|gonna|wanna|thx|yeah|dude|bro|see ya|hang out|miss you|weekend plans)\b|:\)|!{2,}") * 2 + Count(text, @"^\s*(?:hey|yo)\b|\bcheers\b|\blove,");
-        var formal = Count(text, @"\b(?:dear (?:professor|prof\.?|dr\.?|mr\.?|mrs\.?|ms\.?|sir|madam|hiring|editor|committee|team)|yours (?:sincerely|faithfully)|sincerely|kind regards|best regards|i am writing to|would appreciate|at your earliest convenience|regarding|pursuant|invoice|contract|proposal|quotation|client|deadline|recommendation letter)\b") * 2
+        var formal = Count(text, @"\b(?:dear (?:professor|prof\.?|dr\.?|mr\.?|mrs\.?|ms\.?|sir|madam|hiring|editor|committee|team)|yours (?:sincerely|faithfully)|sincerely|kind regards|would appreciate|at your earliest convenience|pursuant|invoice|contract|proposal|quotation|client|deadline|recommendation letter)\b") * 2
+            + Math.Min(2, Count(text, @"\b(?:i am writing to|regarding|best regards|please find attached|i would like to)\b")) - (Regex.IsMatch(text, @"^\s*(?:hi|hey|hello)\b", RegexOptions.IgnoreCase) ? 1 : 0)
             + Math.Min(2, Count(context.Nearby + context.Title, @"\b(?:invoice|contract|proposal|quotation|purchase order|meeting|professor|application|interview|regards)\b"));
         if (Count(text, @"\b(?:apply for|application for|cover letter|position of|hiring manager|my resume|my cv)\b") > 0) return new Tone(WritingMode.Job, 80, true, why + "，内容是求职");
         if (chatty >= 2 && chatty > formal) return new Tone(WritingMode.Chat, 20, true, why + "，语气像朋友");
