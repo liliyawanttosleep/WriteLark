@@ -82,11 +82,19 @@ internal sealed class TrialDriver
             case "state":
                 var e = Editor;
                 return JsonSerializer.Serialize(new { e.Text, issues = e.Issues.OrderBy(i => i.Start), shown = e.Issues.Count(e.Visible), e.Ghost, tone = _shell.Engine.ToneFor(e.Text, e.Context with { DocId = e.DocId }), skipped = e.Result?.Skipped, tips = e.Result?.Tips, model = _shell.Engine.Local.State, caret = e.Box.CaretIndex, focused = e.Box.IsKeyboardFocused, clients = _shell.BrowserCount }, WlJson.Options);
+            // Another program on the same invisible desktop: watch <window handle> [process id of the element]; live; live-card 0; live-ghost yes; live-panel; live-shot file sheet|card|ghost
+            case "watch": _shell.Watcher.TrialOpen = (w, app) => Desktop.AppTarget.Open(w, app, FirstText(w)); _shell.Watcher.Trial = nint.Parse(a[1]); return "ok";
+            case "live": return JsonSerializer.Serialize(await _shell.Watcher.TrialState(), WlJson.Options);
+            case "live-card": _shell.Watcher.TrialOpenCard(int.Parse(a[1])); await Task.Delay(150); return "ok";
+            case "live-ghost": _shell.Watcher.TrialGhost(a[1] == "yes"); return "ok";
+            case "live-panel": _shell.Watcher.TrialPanel(); return "ok";
+            case "live-shot": { var part = _shell.Overlay.TrialPart(a[2]); if (part is not { ActualWidth: > 0 }) return "error: not shown"; var b = new RenderTargetBitmap((int)part.ActualWidth, (int)part.ActualHeight, 96, 96, PixelFormats.Pbgra32); b.Render(part); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(b)); using var f = File.Create(a[1]); enc.Save(f); return "saved"; }
             case "quit": _shell.Quit(); return "ok";
             default: return "error: unknown command";
         }
     }
 
+    private static AutomationElement? FirstText(nint w) { var root = AutomationElement.FromHandle(w); return root.FindFirst(TreeScope.Subtree, new AndCondition(new PropertyCondition(AutomationElement.IsTextPatternAvailableProperty, true), new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)))); }
     private static IEnumerable<string> Texts(DependencyObject root) => Find<FrameworkElement>(root).Where(x => x.IsVisible).Select(x => x switch
     {
         TextBlock { Text.Length: > 0 } t => t.Text, TextBlock t => string.Concat(t.Inlines.SelectMany(Runs)), _ => ""

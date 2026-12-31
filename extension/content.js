@@ -91,7 +91,7 @@
       const d = r.data, more = turn > 0 && d.more, keep = d.deepReady && (turn === 0 || more);
       // The quick look must not make findings of the thorough one flicker.
       issues = keep ? [...d.issues, ...issues.filter(o => o.source === 'model' && text.substr(o.start, o.length) === o.original && !d.issues.some(n => n.start < o.start + o.length && o.start < n.start + n.length || n.start === o.start))].sort((x, y) => x.start - y.start) : d.issues;
-      result = d; draw(); showBadge(); if (!panel.hidden && !working) listIssues();
+      result = d; if (open && !card.hidden) { const i = issues.find(i => i.start === open.start && i.original === open.original); if (i && i.fixes[0]?.text !== open.fixes[0]?.text) { paint(); openCard(i, byKey); } } draw(); showBadge(); if (!panel.hidden && !working) listIssues();
       if (!d.deepReady || turn > 0 && !d.more) break;
     }
     setTimeout(draw, Math.max(0, 1250 - (Date.now() - typedAt)));

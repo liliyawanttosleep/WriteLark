@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><UseWPF>true</UseWPF></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/WriteLark.App/WriteLark.App.csproj" />
+    <ProjectReference Include="../../src/WriteLark.NativeHost/WriteLark.NativeHost.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" /><PackageReference Include="xunit" /><PackageReference Include="xunit.runner.visualstudio" />
+    <Using Include="Xunit" /><Using Include="System.IO" />
+  </ItemGroup>
+</Project>

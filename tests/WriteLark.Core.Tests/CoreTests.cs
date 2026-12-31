@@ -1,3 +1,4 @@
+using WriteLark.Ai;
 using System.Runtime.CompilerServices;
 using WriteLark.Contracts;
 using WriteLark.Core;
@@ -8,6 +9,7 @@ public static class Repo
 {
     public static string Root { get; } = Find();
     private static string Find([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "../.."));
+    public static HarperClient NewHarper() => new(Path.Combine(Root, "data/downloads/x-harper/harper-ls.exe"), ChildProcesses.Add);
     public static readonly WordBook Book = new(Path.Combine(Root, "assets/dict.db"));
 }
 
@@ -150,4 +152,23 @@ public class RuleTests
     [InlineData("I suggest that he take a break.")] [InlineData("Did she have lunch?")] [InlineData("Let it go.")] [InlineData("I used to get up early.")] [InlineData("We have to go in May.")]
     [InlineData("I saw her and she can swim.")] [InlineData("They made him wait.")] [InlineData("These are my friends.")] [InlineData("I like it when he sings.")] [InlineData("Thank you for your help.")]
     public void Leaves_correct_text_alone(string text) => Assert.Empty(Rules.Check(text));
+}
+
+public class LongAndMixedTextTests
+{
+    private sealed class Slow(int ms) : ISentenceCorrector
+    {
+        public int Calls; public bool Ready => true;
+        public async Task<string?> CorrectAsync(string s, CancellationToken ct) { Interlocked.Increment(ref Calls); await Task.Delay(ms, ct); return s.Replace("She walk", "She walks"); }
+    }
+    [Theory]
+    [InlineData("你好 he go home.", "he go home.")] [InlineData("请把 report 发给 John。", "")] [InlineData("I like it.", "I like it.")] [InlineData("我说 I am very tired，然后 she go to bed", "I am very tired|she go to bed")]
+    public void English_parts_of_mixed_sentences(string text, string parts) => Assert.Equal(parts, string.Join("|", TextTools.EnglishParts(text, new Span(0, text.Length)).Select(p => text.Substring(p.Start, p.Length))));
+    [Fact] public async Task A_long_text_is_read_in_turns_and_starts_at_the_caret()
+    {
+        await using var harper = Repo.NewHarper(); var model = new Slow(100); var checker = new Checker(harper, Repo.Book, new SkipTracker(), model); var tone = new Tone(WritingMode.General, 50);
+        var text = string.Join(" ", Enumerable.Range(0, 40).Select(k => $"She walk to house number {k} today.")); var at = text.IndexOf("number 30 ", StringComparison.Ordinal);
+        await checker.CheckAsync(text, new(DocId: "d"), tone, false); var first = await checker.CheckAsync(text, new(DocId: "d", Caret: at), tone, true); Assert.True(first.More); Assert.InRange(model.Calls, 4, 24);
+        Assert.Contains(first.Issues, i => Math.Abs(i.Start - at) < 40); CheckResult r; var turns = 0; do r = await checker.CheckAsync(text, new(DocId: "d", Caret: at), tone, true); while (r.More && ++turns < 30); Assert.Equal(40, model.Calls); Assert.Equal(40, r.Issues.Count(i => i.Fixes.Any(f => f.Text == "walks")));
+    }
 }

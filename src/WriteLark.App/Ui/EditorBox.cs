@@ -69,7 +69,7 @@ public sealed class EditorBox : Grid
         int a = 0, max = Math.Min(_before.Length, text.Length); while (a < max && _before[a] == text[a]) a++;
         int b = 0; while (b < max - a && _before[^(b + 1)] == text[^(b + 1)]) b++;
         var end = _before.Length - b; var shift = text.Length - _before.Length;
-        Issues = Issues.Where(i => i.End <= a || i.Start >= end).Select(i => i.Start >= end ? i with { Start = i.Start + shift } : i).ToList();
+        Issues = Edits.Shift(Issues, _before, text);
         var added = shift > 0 && end == a ? text.Substring(a, shift) : "";
         if (_ghost.Length > 0 && added.Length > 0 && a == _ghostAt && _ghost.StartsWith(added, StringComparison.Ordinal)) { _ghostAt += added.Length; _ghost = _ghost[added.Length..]; } else SetGhost("");
         _before = text; if (!_applying) Close();

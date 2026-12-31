@@ -20,6 +20,8 @@ public sealed class Engine : IAsyncDisposable
     public ModelStore Models { get; }
     /// <summary>Until the program ends or the user resumes; not saved, so that nobody wonders next week why nothing happens.</summary>
     public bool Paused { get; private set; }
+    /// <summary>What was decided for the text checked last; shown next to the slider.</summary>
+    public Tone? LastTone { get; private set; }
     /// <summary>Tone, words or a pause changed: open texts should be checked again.</summary>
     public event Action? Refresh;
 
@@ -64,7 +66,7 @@ public sealed class Engine : IAsyncDisposable
     /// <summary>A newer check of the same field ends the older one, so that fast typing never queues up work.</summary>
     public async Task<CheckResult> CheckAsync(string text, FieldContext c, bool deep, CancellationToken ct)
     {
-        var tone = ToneFor(text, c); var wantDeep = deep && Settings.Current.Deep;
+        var tone = ToneFor(text, c); if (c.DocId != "warm") LastTone = tone; var wantDeep = deep && Settings.Current.Deep;
         if (Settings.Current.Deep || Settings.Current.Completion) Local.Wake();
         var key = c.DocId + "\n" + c.Scope; using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _running.AddOrUpdate(key, stop, (_, old) => { try { old.Cancel(); } catch (ObjectDisposedException) { } return stop; });

@@ -43,14 +43,15 @@ public sealed class MainWindow : FluentWindow
 /// <summary>Small window over another program: check or rewrite the selected text and put it back.</summary>
 public sealed class QuickPanel : FluentWindow
 {
-    public QuickPanel(Engine engine, string text, FieldContext context, Func<string, bool>? putBack)
+    public QuickPanel(Engine engine, string text, FieldContext context, Func<string, Task<bool>>? putBack)
     {
         Title = "文雀 · 处理选中的文字"; Width = 860; Height = 520; MinWidth = 640; MinHeight = 360; ExtendsContentIntoTitleBar = true; WindowBackdropType = WindowBackdropType.None; this.Res(BackgroundProperty, Make.Page); ShowInTaskbar = true; if (AppIcon.Image is { } icon) Icon = icon;
         var writer = new WriterView(engine); writer.Editor.Context = context; writer.Editor.Text = text;
         var g = new Grid(); g.RowDefinitions.Add(new() { Height = GridLength.Auto }); g.RowDefinitions.Add(new()); g.RowDefinitions.Add(new() { Height = GridLength.Auto });
         g.Children.Add(new TitleBar { Title = Title, ShowMaximize = false, ShowMinimize = false }); writer.Margin = new Thickness(16, 6, 16, 4); g.Children.Add(writer.At(1));
-        var foot = Make.Row(Make.Act("放回原处", () => { var t = writer.Editor.Text; Close(); if (putBack?.Invoke(t) != true) Clipper.Set(t); }, SymbolRegular.ArrowReply24, true, "用现在的文字替换刚才选中的部分"), Make.Act("复制", () => { Clipper.Set(writer.Editor.Text); Close(); }), Make.Act("关闭", Close));
+        var foot = Make.Row(Make.Act("放回原处", async () => { var t = writer.Editor.Text; Hide(); if (putBack is null || !await putBack(t)) { Clipper.Set(t); AppLog.Note("put back failed"); MessageOnce(); } Close(); }, SymbolRegular.ArrowReply24, true, "用现在的文字替换刚才选中的部分"), Make.Act("复制", () => { Clipper.Set(writer.Editor.Text); Close(); }), Make.Act("关闭", Close));
         if (putBack is null) ((Wpf.Ui.Controls.Button)foot.Children[0]).IsEnabled = false; foot.Margin = new Thickness(16, 4, 16, 6); g.Children.Add(foot.At(2)); Content = g;
+        void MessageOnce() { if (!App.IsTrial) System.Windows.MessageBox.Show("原文已经变了或不能修改，结果已复制，请自己粘贴（Ctrl+V）。", "文雀 WriteLark"); }
         PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape && !e.Handled && writer.Editor.Ghost.Length == 0) Close(); };
         Loaded += (_, _) => { Activate(); writer.Editor.Box.Focus(); };
     }

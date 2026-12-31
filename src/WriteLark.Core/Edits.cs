@@ -67,6 +67,15 @@ public static partial class Edits
         return new Edit(start, old.Length + next.Length, a[start..(end + next.Length)], neu + next.Value);
     }
 
+    /// <summary>Keeps findings at their words after the text changed; those in the changed part go.</summary>
+    public static List<Issue> Shift(IEnumerable<Issue> issues, string before, string after)
+    {
+        int a = 0, max = Math.Min(before.Length, after.Length); while (a < max && before[a] == after[a]) a++;
+        int b = 0; while (b < max - a && before[^(b + 1)] == after[^(b + 1)]) b++;
+        var end = before.Length - b; var shift = after.Length - before.Length;
+        return issues.Where(i => i.End <= a || i.Start >= end).Select(i => i.Start >= end ? i with { Start = i.Start + shift } : i).ToList();
+    }
+
     public static string Apply(string text, IEnumerable<Edit> edits)
     {
         foreach (var e in edits.OrderByDescending(e => e.Start)) text = text.Remove(e.Start, e.Length).Insert(e.Start, e.Text);
