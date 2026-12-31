@@ -75,6 +75,10 @@ public class RoundOneTests
         Assert.Equal(WritingMode.Academic, SceneDetector.Detect("Referee report\n\n1. The manuscript asks a good question. The authors should report the first stage.", new()).Mode);
     }
 
+    [Fact] public void A_message_to_a_recruiter_is_no_chat() => Assert.Equal(WritingMode.Job, SceneDetector.Detect("Hi Ms. Bennett, Thanks for your message. I'm really keen on the test engineer job. I did an internship in Wuxi. btw, do you guys sponsor visas?", new()).Mode);
+
+    [Fact] public void Asking_a_colleague_is_no_visit() => Assert.NotEmpty(TextTools.Judged("I'm happy to go back to Haoran.", "I would be happy to visit Haoran again."));
+
     [Fact] public void The_conclusion_goes_last()
     {
         string[] p = ["Nowadays many students miss lectures.", "In conclusion, record them.", "Firstly, they help.", "However, some disagree."]; var roles = new Dictionary<int, string> { [0] = "开头", [1] = "结论", [2] = "论点", [3] = "反方" };

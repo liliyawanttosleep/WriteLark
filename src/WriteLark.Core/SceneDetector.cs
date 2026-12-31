@@ -56,6 +56,8 @@ public static class SceneDetector
         var items = Count(text, @"(?:^|\n)\s*(?:[-–•*]\s*)?(?!I\b)(?:[A-Z][a-z]+ed|Led|Built|Wrote|Won|Ran|Made|Taught|Cut|Drew|Held|Familiar (?:with|to)|Proficient in|Skilled in|Responsible for|Know)\b[^\n]{8,}");
         var heads = Count(text, @"(?:^|\n)\s*(?:education|(?:work |internship |project |research )?experiences?|projects?|(?:technical |language )?skills?|awards?(?: and honou?rs)?|honou?rs|certificates?|languages?)\s*:?\s*(?=\n|$)") + Count(text, @"\b(?:GPA|B\.?(?:Eng|Sc|A)\b|M\.?(?:Eng|Sc)\b|Bachelor of|Master of|CET-?[46]|IELTS|TOEFL)\b");
         if (items >= 2 && heads >= 1 || items >= 3 || heads >= 3) return (WritingMode.Job, 4);
+        // To a recruiter.
+        if (Regex.IsMatch(text, @"^\s*(?:hi|hello|dear)\s+(?:ms|mr|mrs|dr|hiring|recruit\w*)\b", RegexOptions.IgnoreCase) && Count(text, @"\b(?:recruit\w*|vacancy|internships?|intern|visas?|interview|graduat\w+|resume|résumé|cv|(?:the|this|your) [\w ]{0,30}(?:job|position|role)|salary|hiring)\b") >= 2) return (WritingMode.Job, 5);
         // A referee report, or an answer to one.
         if (Count(text, @"\b(?:referee|reviewer|the manuscript|the authors?|major (?:revision|comments|concerns)|minor (?:revision|comments|concerns)|resubmi\w+|robustness|identification strategy|the main claim|this (?:paper|submission)|the literature|causal|confound\w*)\b") >= 3 && !Regex.IsMatch(text, @"^\s*(?:dear|hi|hello)\b", RegexOptions.IgnoreCase)) return (WritingMode.Academic, 6);
         var scores = new Dictionary<WritingMode, int>

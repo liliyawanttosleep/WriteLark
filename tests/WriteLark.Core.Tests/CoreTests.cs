@@ -117,7 +117,8 @@ public class ToneTests
         const string t = "I don't wanna wait, thanks!!";
         Assert.Empty(Style(t, WritingMode.Chat, 15));
         Assert.Equal(["wanna", "!!"], Style(t, WritingMode.Email, 50).OrderBy(i => i.Start).Select(i => i.Original));
-        Assert.Contains(Style(t, WritingMode.Business, 70), i => i.Original == "don't" && i.Fixes[0].Text == "do not");
+        Assert.DoesNotContain(Style(t, WritingMode.Business, 70), i => i.Rule == "contraction");       // a warm business mail
+        Assert.Contains(Style(t, WritingMode.Business, 80), i => i.Original == "don't" && i.Fixes[0].Text == "do not");
     }
     [Fact] public void Chat_flags_stiff_words() => Assert.Contains(Style("Could you purchase milk?", WritingMode.Chat, 15), i => i.Rule == "stiff");
     [Fact] public void Academic_rules_only_in_academic_mode()

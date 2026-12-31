@@ -91,7 +91,7 @@ public sealed class WriterView : Grid
             for (var n = 0; n < 150 && Editor.Pending; n++) await Task.Delay(100);
             if (Editor.Text != text) return;
         }
-        var items = Editor.Issues.Where(i => i.Kind != IssueKind.Style && !i.Unsure && i.Fixes.Count > 0).Select(i => (i, i.Fixes[0])).ToList(); if (items.Count == 0) return;
+        var items = Editor.Issues.Where(i => i.Kind != IssueKind.Style && !i.Unsure && i.Fixes.Count > 0).Select(i => (i, i.Fixes[0])).ToList(); if (items.Count == 0) { if (Editor.Issues.Count > 0) Say("没有必须改的错误。剩下的是风格或不确定的建议，请逐条选择。"); return; }
         Editor.Apply(items); Editor.Box.Focus();
     }
 

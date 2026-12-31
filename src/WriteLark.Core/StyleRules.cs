@@ -11,15 +11,16 @@ public sealed partial class StyleRules
 
     public StyleRules()
     {
-        Words(60, "contraction", "正式文体不用缩写", ("don't", "do not"), ("doesn't", "does not"), ("didn't", "did not"), ("can't", "cannot"), ("won't", "will not"), ("isn't", "is not"), ("aren't", "are not"), ("wasn't", "was not"),
+        Words(74, "contraction", "正式文体不用缩写", ("don't", "do not"), ("doesn't", "does not"), ("didn't", "did not"), ("can't", "cannot"), ("won't", "will not"), ("isn't", "is not"), ("aren't", "are not"), ("wasn't", "was not"),
             ("weren't", "were not"), ("couldn't", "could not"), ("wouldn't", "would not"), ("shouldn't", "should not"), ("haven't", "have not"), ("hasn't", "has not"), ("hadn't", "had not"), ("I'm", "I am"), ("I've", "I have"), ("I'll", "I will"),
             ("I'd like", "I would like"), ("we're", "we are"), ("we've", "we have"), ("we'll", "we will"), ("you're", "you are"), ("you've", "you have"), ("you'll", "you will"), ("they're", "they are"), ("they've", "they have"),
             ("they'll", "they will"), ("that's", "that is"), ("there's", "there is"), ("let's", "let us"), ("it'll", "it will"));
         Words(45, "slang", "口语说法，换成更得体的表达", ("gonna", "going to"), ("wanna", "want to"), ("gotta", "have to"), ("kinda", "somewhat"), ("sorta", "somewhat"), ("lemme", "let me"), ("dunno", "do not know"), ("yeah", "yes"), ("yep", "yes"),
             ("nope", "no"), ("ain't", "is not"), ("u", "you"), ("ur", "your"), ("thx", "thank you"), ("pls", "please"), ("plz", "please"), ("btw", "by the way"), ("cuz", "because"), ("coz", "because"), ("ngl", ""), ("tbh", "to be honest"), ("idk", "I do not know"), ("brb", "I will be right back"), ("ttyl", "talk to you later"));
         Words(45, "slang", "聊天用语，正式文字里删去", ("lol", ""), ("omg", ""), ("lmao", ""));
-        Words(65, "informal", "偏口语，正式文体可换用", ("kids", "children"), ("guys", "everyone"), ("get in touch", "contact"), ("a bunch of", "several"), ("tons of", "many"), ("lots of", "many|a large number of"), ("ASAP", "as soon as possible"),
-            ("figure out", "determine|resolve"), ("find out", "determine|learn"), ("deal with", "address|handle"), ("sort out", "resolve"), ("super", "very|highly"), ("totally", "completely"), ("awesome", "excellent"), ("okay", "acceptable"), ("thanks", "thank you"), ("pretty good", "fairly good"), ("pretty bad", "rather poor"), ("really big", "very large|major"), ("a lot of", "many|much"), ("a lot", "considerably|greatly"));
+        Words(74, "informal", "偏口语，正式文体可换用", ("thanks", "thank you"));
+        Words(65, "informal", "偏口语，正式文体可换用", ("kids", "children"), ("you guys", "you"), ("guys", "everyone"), ("a lot of stuff", "many things"), ("lots of stuff", "many things"), ("get in touch", "contact"), ("a bunch of", "several"), ("tons of", "many"), ("lots of", "many|a large number of"), ("ASAP", "as soon as possible"),
+            ("figure out", "determine|resolve"), ("find out", "determine|learn"), ("deal with", "address|handle"), ("sort out", "resolve"), ("super", "very|highly"), ("totally", "completely"), ("awesome", "excellent"), ("okay", "acceptable"), ("pretty good", "fairly good"), ("pretty bad", "rather poor"), ("really big", "very large|major"), ("a lot of", "many|much"), ("a lot", "considerably|greatly"));
         Add("academic-word", @"\b(?:a lot|lots) of(?=\s+(?<n>[a-z]+)(?:\s+(?<m>[a-z]+))?)", 72, 101, true, m => Plural(m.Groups["n"].Value) || Plural(m.Groups["m"].Value) && !Mass().IsMatch(m.Groups["n"].Value) ? ["many", "numerous"] : ["considerable", "a great deal of"], "学术写作宜用更准确的词");
         Words(72, "academic-word", "学术写作宜用更准确的词", true, ("look at", "examine|investigate"), ("looked at", "examined|investigated"), ("show up", "appear"), ("big", "large|substantial"), ("bad", "poor|adverse"),
             ("get", "obtain"), ("gets", "obtains"), ("got", "obtained"), ("really", ""), ("very", ""), ("things", "factors|aspects"), ("stuff", "material"), ("nowadays", "currently"), ("besides", "in addition"), ("more and more", "increasingly"));
@@ -52,7 +53,7 @@ public sealed partial class StyleRules
 
     private static readonly StyleRules One = new();
     /// <summary>Contractions written out, for rewrites that must be formal. Quotations stay.</summary>
-    public static string Expand(string text) => Edits.Apply(text, One.Check(text, new Tone(WritingMode.Business, 61)).Where(i => i.Rule == "contraction" && i.Fixes.Count > 0).Select(i => new Edit(i.Start, i.Length, i.Original, i.Fixes[0].Text)));
+    public static string Expand(string text) => Edits.Apply(text, One.Check(text, new Tone(WritingMode.Business, 74)).Where(i => i.Rule == "contraction" && i.Fixes.Count > 0).Select(i => new Edit(i.Start, i.Length, i.Original, i.Fixes[0].Text)));
 
     /// <summary>The first offer of every hint about too casual words.</summary>
     public static string Raise(string text, Tone tone)

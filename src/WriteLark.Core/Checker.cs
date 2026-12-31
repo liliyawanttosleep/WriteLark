@@ -64,6 +64,8 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
     private bool Wanted(string text, Issue i, Tone tone)
     {
         if (i.Kind == IssueKind.Spelling && (Personal.Contains(i.Original) || _known.Contains(i.Original))) return false;
+        // The sentence is still being written: its end is not judged yet.
+        if (text[Math.Min(text.Length, i.End)..].Trim().Length == 0 && i.Original.Trim() is "," or ";" or ":" or "-" or "–") return false;
         if (i.Rule == "capital" && (AfterShort().IsMatch(text.AsSpan(Math.Max(0, i.Start - 12), Math.Min(12, i.Start))) || i.Start > 0 && text[..i.Start].TrimEnd(' ') is { Length: > 0 } lead && TextTools.IsCjk(lead[^1]))) return false;
         if (tone.Mode == WritingMode.Social && tone.Level < 45 && i.Rule is "capital" or "lower-i") return false;
         if (tone.Mode == WritingMode.Chat && tone.Level < 45 || tone.Level < 25)
@@ -189,10 +191,10 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
             }
             // A rare word that the model left as it is, and that no common word resembles closely, is a name or jargon and not a slip.
             if (_read.TryGetValue(text.Substring(s.Start, s.Length), out var after))
-                result.RemoveAll(x => x.Source == "harper" && x.Kind == IssueKind.Spelling && x.Start >= s.Start && x.End <= s.End && Regex.IsMatch(after, $@"(?<!\w){Regex.Escape(x.Original)}(?!\w)") && !x.Fixes.Any(f => Swapped(f.Text, x.Original)) && !x.Fixes.Any(f => book.Find(f.Text) is { Rank: > 0 and < 9000 } && Edits.Distance(f.Text.ToLowerInvariant(), x.Original.ToLowerInvariant()) <= (x.Original.Length > 5 ? 1 : 0)));
+                result.RemoveAll(x => x.Source == "harper" && x.Kind == IssueKind.Spelling && x.Start >= s.Start && x.End <= s.End && Regex.IsMatch(after, $@"(?<!\w){Regex.Escape(x.Original)}(?!\w)") && !x.Fixes.Any(f => Swapped(f.Text, x.Original)) && !x.Fixes.Any(f => book.Find(f.Text) is { Rank: > 0 } near && near.Rank < (x.Original.Length > 7 ? 40000 : 9000) && Edits.Distance(f.Text.ToLowerInvariant(), x.Original.ToLowerInvariant()) <= (x.Original.Length > 5 ? 1 : 0)));
             // Still shown, but not part of "correct everything": minimax -> minimal.
             if (after is not null) for (var x = 0; x < result.Count; x++)
-                if (result[x] is { Source: "harper", Kind: IssueKind.Spelling } u && !u.Fixes.Take(1).Any(f => Swapped(f.Text, u.Original)) && u.Start >= s.Start && u.End <= s.End && Regex.IsMatch(after, $@"(?<!\w){Regex.Escape(u.Original)}(?!\w)")) result[x] = u with { Unsure = true };
+                if (result[x] is { Source: "harper", Kind: IssueKind.Spelling } u && !u.Fixes.Take(1).Any(f => Swapped(f.Text, u.Original) || u.Original.Length > 7 && f.Text.Length == u.Original.Length + 1 && Edits.Distance(f.Text.ToLowerInvariant(), u.Original.ToLowerInvariant()) == 1) && u.Start >= s.Start && u.End <= s.End && Regex.IsMatch(after, $@"(?<!\w){Regex.Escape(u.Original)}(?!\w)")) result[x] = u with { Unsure = true };
             // Where the model read the sentence and saw nothing wrong, Harper's grammar guesses are dropped.
             if (!_refused.ContainsKey(text.Substring(s.Start, s.Length))) result.RemoveAll(x => x.Source == "harper" && x.Kind != IssueKind.Spelling && x.Start >= s.Start && x.End <= s.End && x.Rule is not ("repeat" or "capital"));
         }
@@ -344,6 +346,10 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         if (e.Text.TrimEnd() == e.Old.TrimEnd() + "," && Regex.IsMatch(after, @"^\s*(?:and|or|but|because)\b") || e.Text.Trim() == "," && Regex.IsMatch(after, @"^\s*(?:and|or)\b")) return true;
         var sentence = text[..e.Start]; if (e.Old == "them" && e.Text.StartsWith("which", StringComparison.Ordinal) || Regex.IsMatch(e.Old, @"^cc['’]?d$", RegexOptions.IgnoreCase)) return true;
         if (Regex.IsMatch(e.Text, "^" + Regex.Escape(e.Old) + "e?s$") && Regex.IsMatch(sentence, @"\b(?:essential|important|vital|necessary|crucial|imperative|suggest\w*|recommend\w*|insist\w*|request\w*|demand\w*|propos\w*|requir\w*)\s+that\b[^.!?;]*$", RegexOptions.IgnoreCase)) return true;
+        // "In my third year I": the comma is a choice.
+        if (e.Text.Trim() == "," + e.Old.Trim() || e.Text.TrimEnd() == e.Old.TrimEnd() + ",") { var lead = Regex.Match(sentence + (e.Text.Trim()[0] == ',' ? "" : e.Old), @"(?:^|[.!?]\s+)(?:In|On|At|During|After|Before|For|By)\s+(?:[\w'’-]+\s*){1,5}$"); if (lead.Success) return true; }
+        // Idioms as people say them.
+        if (Regex.IsMatch(sentence, @"\b[Ff]ingers\s*$") || e.Old == "crossed" && e.Text == "crossed," || Regex.IsMatch(sentence, @"\b(?:hit|on|off|above|below)\s*$", RegexOptions.IgnoreCase) && Regex.IsMatch(e.Text + after, @"^\s*(?:the|a|our)?\s*target\b")) return true;
         // "Were the instrument as clean as they suggest": one instrument.
         if (Regex.IsMatch(e.Text, "^" + Regex.Escape(e.Old) + "e?s$") && Regex.IsMatch(sentence, @"(?:^|[.!?;,]\s+)(?:Were|Should|Had)\s+(?:the|this|that|a|an|my|your|our|their|his|her|its)\s+(?:\w+\s+)?$", RegexOptions.IgnoreCase)) return true;
         return e.Old is "have" or "are" or "were" && e.Text is "has" or "is" or "was" && Regex.IsMatch(sentence, @"\b(?:jury|team|committee|staff|government|family|police|crew|audience|board|public|couple|band|club|company|majority|number of \w+)\s+$", RegexOptions.IgnoreCase);

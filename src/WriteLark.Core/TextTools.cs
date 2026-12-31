@@ -119,6 +119,8 @@ public static partial class TextTools
         if (Own().Match(before) is { Success: true } own && !Regex.IsMatch(after, @"\b(?:I|my|me|we|our|us)\b", RegexOptions.IgnoreCase)) yield return own.Value;
         if (Regex.Match(after, @"\b(?:excluded|removed|eliminated|discarded|omitted)\b", RegexOptions.IgnoreCase) is { Success: true } act && !Regex.IsMatch(before, @"\b(?:exclu|remov|eliminat|discard|omit|delet|drop|cut|took out|taken out|get rid|got rid)\w*", RegexOptions.IgnoreCase)) yield return act.Value;
         if (Regex.IsMatch(after, @"\bfail(?:s|ed)? to\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(before, @"\bfail|\bunable", RegexOptions.IgnoreCase)) yield return "fail to";
+        if (Regex.Match(after, @"\b(?:(?i:(?:re)?visit(?:s|ed|ing)?)\b|return(?:ing)? to [A-Z])") is { Success: true } go && !Regex.IsMatch(before, @"\bvisit|\bsee you|\bcome|\breturn", RegexOptions.IgnoreCase)) yield return go.Value;       // "go back to Haoran" is a question to Haoran
+        if (Regex.IsMatch(before, @"\b(?:fingers crossed|hopefully|I hope|we hope)\b", RegexOptions.IgnoreCase) && Regex.Count(after, @"\bwill\b") > Regex.Count(before, @"\bwill\b|['’]ll\b") && !Regex.IsMatch(after, @"\bhope", RegexOptions.IgnoreCase)) yield return "hope → will";
         if (Reason().Match(after) is { Success: true } why && !Reason().IsMatch(before) && !Regex.IsMatch(before, @"\b(?:so|since|as|for|cause\w*|reason\w*|result\w*|mean\w*|lead\w*)\b", RegexOptions.IgnoreCase)) yield return why.Value;       // two facts side by side are no cause and effect
     }
     [GeneratedRegex(@"\b(?:due to|because|therefore|thus|hence|consequently|as a result|thereby|owing to)\b", RegexOptions.IgnoreCase)] private static partial Regex Reason();

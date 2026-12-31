@@ -183,7 +183,8 @@
     busy = true; closeCard(); batch = await T.replaceAll(field, edits); if (c >= 0) T.setCaret(field, T.moved(c, edits)); changed(); busy = false; schedule(50); }
   async function fixAll() {
     const text = doc.text, f = field; if (pending) { schedule(0); fill(body, el('div', { className: 'title', textContent: '正在检查，马上就改…' }), el('div', { className: 'load' })); for (let n = 0; n < 150 && pending; n++) await new Promise(r => setTimeout(r, 100)); if (f !== field || doc.text !== text) return; }
-    await apply(issues.filter(i => i.kind !== 'style' && !i.unsure && i.fixes.length).map(i => ({ start: i.start, length: i.length, text: i.fixes[0].text }))); if (!working) listIssues();
+    const sure = issues.filter(i => i.kind !== 'style' && !i.unsure && i.fixes.length); if (!sure.length && issues.length) { listIssues(); body.prepend(el('p', { className: 'warn', textContent: '没有必须改的错误。剩下的是风格或不确定的建议，请逐条选择。' })); return; }
+    await apply(sure.map(i => ({ start: i.start, length: i.length, text: i.fixes[0].text }))); if (!working) listIssues();
   }
 
   // ---- panel
