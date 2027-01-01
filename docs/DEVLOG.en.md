@@ -2,6 +2,14 @@
 
 Chinese version: `DEVLOG.zh-CN.md`. Newest first. Structure and commands: `../AGENTS.md`.
 
+## 2027-01-01 — Qwen3-4B against Qwen3-8B (both Q4_K_M): no change
+
+- 36 new sentences with subtle mistakes: 4B corrected 27, 8B 31. 24 correct but unusual sentences: 2 against 4 false alarms.
+- 40 rewrites, judged by an agent that did not know the models: 14 wins each, 12 ties; serious changes of meaning 4 (in 4 rewrites) against 7 (in 4), minor ones 9 against 23; quality 3.40 against 3.55 of 5. Prompts and checks were tuned on the 4B model, and the sample is small.
+- Speed: a sentence takes 0.13 s against 2.1 s, a rewrite 3.1 s against 35.6 s. Other programs held much of the graphics memory and about 2 GB of the 8B model were pushed into ordinary memory; its speed with free graphics memory was not measured.
+- Gap found: the grammar pass before a rewrite does not lock quotations (the 8B model made "I fixed" of "I fix"). Not fixed yet.
+- Tools: `tools/compare_models.py`, `tools/shared_model.py [port] [model file]`.
+
 ## 2026-12-31 — Round two finished: changes after roles 7–10
 
 Scores: 7 business 66 (round one 67), 8 job seeker 77 (76), 9 chat 70 (73), 10 power user 74 (75). Mean of all ten 71.6, round one 71.2; nobody reached 90 and there is no clear progress. Every round uses new agents and new texts; roles 8–10 of round one already had an improved version and the package changed during round two, so the rounds are not strictly comparable. The changes below came after the scores.

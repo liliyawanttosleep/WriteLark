@@ -47,7 +47,9 @@ public sealed class LocalModel : ISentenceCorrector, IAsyncDisposable
     public bool Ready => Enabled && State == LocalState.Ready;
     /// <summary>Without a usable graphics card a sentence takes seconds: then the model only works on request.</summary>
     public double[] Recent { get { lock (_recent) return [.. _recent]; } }
-    public bool TooSlowForTyping { get { lock (_recent) return _slowSince != 0; } }
+    public bool TooSlowForTyping { get { lock (_recent) return _slowSince != 0 && !AnySpeed; } }
+    /// <summary>For comparisons: a slow model is used all the same.</summary>
+    public bool AnySpeed { get; init; }
     private long _slowSince; private int _slowTimes; private TimeSpan _slowPause = TimeSpan.FromMinutes(1);
 
     /// <summary>

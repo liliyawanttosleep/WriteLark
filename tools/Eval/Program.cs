@@ -10,7 +10,7 @@ string Arg(string name, string other) { var i = Array.IndexOf(args, name); retur
 var verbose = args.Contains("-v"); var fastOnly = args.Contains("--fast");
 await using var harper = new HarperClient(Path.Combine(root, "data/downloads/x-harper/harper-ls.exe"), ChildProcesses.Add);
 using var book = new WordBook(Path.Combine(root, "assets/dict.db"));
-await using var model = new LocalModel(Path.Combine(root, "data/downloads/x-llama/llama-server.exe"), () => Path.Combine(root, "data/downloads/model/Qwen3-4B-Q4_K_M.gguf")) { Shared = Environment.GetEnvironmentVariable("WRITELARK_TRIAL_MODEL") };
+await using var model = new LocalModel(Path.Combine(root, "data/downloads/x-llama/llama-server.exe"), () => Path.Combine(root, "data/downloads/model/Qwen3-4B-Q4_K_M.gguf")) { Shared = Environment.GetEnvironmentVariable("WRITELARK_TRIAL_MODEL"), AnySpeed = true };
 var words = File.ReadAllText(Path.Combine(root, "assets/extra-words.txt")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 var checker = new Checker(harper, book, new SkipTracker(), model, words);
 var errors = File.ReadLines(Arg("--errors", Path.Combine(root, "tests/corpus/errors.txt"))).Where(l => l.Length > 0 && l[0] != '#').Select(Parse).ToList();
