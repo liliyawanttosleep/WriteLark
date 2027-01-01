@@ -19,7 +19,7 @@ public sealed class WriterView : Grid
     private readonly Engine _engine;
     private readonly Button _scene; private readonly Popup _tone; private readonly TonePicker _picker;
     private readonly StackPanel _side = new(); private readonly TextBlock _status = Make.Label("", 12, Make.Text2);
-    private readonly WrapPanel _acts;
+    private readonly WrapPanel _acts; private readonly Button _save;
     private CancellationTokenSource? _work;
     private bool _showingResult;
     public EditorBox Editor { get; }
@@ -32,10 +32,12 @@ public sealed class WriterView : Grid
         _scene = Make.Act("", () => { _picker!.Fill(); _tone!.IsOpen = !_tone.IsOpen; }, SymbolRegular.Options24, tip: "写作场景和正式度"); System.Windows.Automation.AutomationProperties.SetAutomationId(_scene, "Scene");
         _picker = new TonePicker(engine) { Width = 330, Now = () => SceneNow() };
         _tone = new Popup { Child = Make.Card(_picker).Res(Border.BackgroundProperty, Make.Surface), PlacementTarget = _scene, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4 };
+        _save = Make.Act("保存", SaveFile, SymbolRegular.Save24); _save.Visibility = Visibility.Collapsed;
         _acts = Make.Row(_scene,
+            Make.Act("打开文件", OpenFile, SymbolRegular.FolderOpen24, tip: "txt、md、tex 直接在这里改；Word 文档会在 Word 里打开，边写边检查"), _save,
             Make.Act("一键修正", () => FixAll(), SymbolRegular.Checkmark24, true, "把列出的拼写和语法问题一次改好，Ctrl+Z 可整体撤销"),
             Make.Act("润色", () => Rewrite("improve"), SymbolRegular.Sparkle24, tip: "改正并优化表达"), Make.Act("更正式", () => Rewrite("formal")), Make.Act("更自然", () => Rewrite("natural")), Make.Act("更简洁", () => Rewrite("concise")), Make.Act("更礼貌", () => Rewrite("polite")), Make.Act("学术化", () => Rewrite("academic")),
-            Make.Act("整体建议", Review, SymbolRegular.DocumentSearch24, tip: "主旨、衔接、句子顺序、重复之处，并给出调整后的版本"), Make.Act("接下来写什么", Next, SymbolRegular.Lightbulb24));
+            Make.Act("整理格式", Tidy, SymbolRegular.TextAlignLeft24, tip: "统一空格、标点、引号、列表符号和空行，不改任何单词，不用模型"), Make.Act("整体建议", Review, SymbolRegular.DocumentSearch24, tip: "主旨、衔接、句子顺序、重复之处，并给出调整后的版本"), Make.Act("接下来写什么", Next, SymbolRegular.Lightbulb24));
         Children.Add(_acts.At(0, 0, 2).Gap(bottom: 4)); Children.Add(_tone);
         Children.Add(Make.Card(Editor, 0).At(1));
         Children.Add(new ScrollViewer { Content = _side, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(12, 0, 0, 0), Focusable = false }.At(1, 1));
@@ -57,7 +59,7 @@ public sealed class WriterView : Grid
             LocalState.Ready => _engine.Local.TooSlowForTyping ? "本地模型较慢，打字时只用快速检查" : "本地模型已就绪", LocalState.Loading => "本地模型加载中，先用快速检查", LocalState.NotInstalled => "没有安装本地模型，只用快速检查（可在设置里下载）", LocalState.Failed => "本地模型没有启动成功，只用快速检查", _ => "本地模型待命"
         }) + (_engine.Assistant.UsesCloud ? $"  ·  改写用 {_engine.Assistant.EngineName}（点击时才发送文字）" : "");
         if (_showingResult) return;
-        _side.Children.Clear(); var list = Editor.Issues.OrderBy(i => i.Start).ToList();
+        _side.Children.Clear(); if (Environment.TickCount64 < _said.Until) _side.Children.Add(Make.Card(Make.Label(_said.Text, 14, "SpellBrush"), 12).Gap(bottom: 10)); var list = Editor.Issues.OrderBy(i => i.Start).ToList();
         if (Editor.Text.Trim().Length == 0) { _side.Children.Add(Make.Label("在左边写或粘贴英文，停顿一下就会检查。", 14, Make.Text2)); _side.Children.Add(Make.Label("红线是拼写，蓝线是语法，紫线是风格。灰色文字是续写建议，按 Tab 接受。", 13, Make.Text3).Gap(top: 8)); }
         else
         {
@@ -113,13 +115,42 @@ public sealed class WriterView : Grid
     public void TakePreview() { if (_take is { } take) take(); }
     private Action? _takeNow; private Action? _take { get => _takeNow; set { _takeNow = value; Previewing?.Invoke(value is not null); } }
     public event Action<bool>? Previewing;
-    public void Say(string text) { Back(); _side.Children.Insert(0, Make.Card(Make.Label(text, 14, "SpellBrush"), 12).Gap(bottom: 10)); }
+    public void Say(string text) { _said = (text, Environment.TickCount64 + 8000); Back(); }
+    private (string Text, long Until) _said = ("", 0);
     private void Back() { _shown = null; _take = null; _showingResult = false; ShowIssues(); }
 
     private void Rewrite(string goal)
     {
         var click = UserAction.FromClick(goal); var (start, text) = Part(); var tone = SceneNow();
         Work("正在改写…", async ct => { var r = await Task.Run(() => _engine.Assistant.RewriteAsync(click, text, goal, tone, null, ct, Editor.DocId), ct); if (!ct.IsCancellationRequested) ShowDiff(start, text, r, null); });
+    }
+
+    private void Tidy()
+    {
+        var (start, text) = Part(); if (text.Trim().Length == 0) return; var better = Formatter.Tidy(text); _work?.Cancel(); _showingResult = true;
+        ShowDiff(start, text, new RewriteResult(better, better == text ? [] : Edits.Diff(text, better), [], "只动格式，不改单词"), null);
+    }
+
+    private TextFile? _file;
+    private void OpenFile()
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Title = "打开要检查的文件", Filter = "文字和文档|*.txt;*.md;*.markdown;*.tex;*.docx;*.doc;*.rtf|所有文件|*.*" }; if (d.ShowDialog() == true) Open(d.FileName);
+    }
+    /// <summary>Text files open here. A Word document keeps its layout only in Word, where the checks work as well.</summary>
+    public void Open(string path)
+    {
+        if (System.IO.Path.GetExtension(path).ToLowerInvariant() is ".docx" or ".doc" or ".rtf")
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); Say("已交给 Word 打开。在 Word 里会直接划线检查，选中文字后按快捷键可以改写。"); } catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Say("没有能打开这个文档的程序"); }
+            return;
+        }
+        if (_file is { } old && Editor.Text != old.Shown && System.Windows.MessageBox.Show($"{System.IO.Path.GetFileName(old.Path)} 有没保存的修改。仍然打开另一个文件？", "文雀", System.Windows.MessageBoxButton.OKCancel) != System.Windows.MessageBoxResult.OK) return;
+        var (file, problem) = TextFile.Read(path); if (file is null) { Say(problem); return; }
+        _file = file; Editor.ReplaceAll(0, Editor.Text.Length, file.Text); file.Shown = Editor.Text; _save.Visibility = Visibility.Visible; _save.ToolTip = "保存到 " + path; Say("已打开 " + System.IO.Path.GetFileName(path) + "。改好后点“保存”写回原文件。");
+    }
+    private void SaveFile()
+    {
+        if (_file is null) return; var problem = _file.Write(Editor.Text); if (problem.Length == 0) _file.Shown = Editor.Text; Say(problem.Length > 0 ? problem : "已保存 " + System.IO.Path.GetFileName(_file.Path));
     }
 
     private void Review()
@@ -167,7 +198,7 @@ public sealed class WriterView : Grid
                 if (pos < text.Length) body.Inlines.Add(new Run(Fold(text[pos..], true, false)));
             }
             Draw();
-            _side.Children.Add(Make.Label($"{r.Changes.Count} 处修改 · {r.Engine}", 14, Make.Text1, true).Gap(bottom: 4)); _side.Children.Add(Make.Label("点某处可以保留原文" + (r.Engine == "本地模型" ? "。本地模型偶尔会改变意思，应用前请核对事实、日期和条件。" : ""), 12, Make.Text3).Gap(bottom: 8));
+            _side.Children.Add(Make.Label($"{r.Changes.Count} 处修改 · {r.Engine}", 14, Make.Text1, true).Gap(bottom: 4)); _side.Children.Add(Make.Label("点某处可以保留原文" + (r.Engine.StartsWith("本地模型", StringComparison.Ordinal) ? "。本地模型偶尔会改变意思，应用前请核对事实、日期和条件。" : ""), 12, Make.Text3).Gap(bottom: 8));
             if (r.Lost.Count > 0) _side.Children.Add(Make.Card(Make.Label("请核对：" + string.Join("；", r.Lost.Take(6)), 13, "SpellBrush"), 10).Gap(bottom: 8));
             _side.Children.Add(Make.Row(Make.Act("应用", _take = () =>
             {

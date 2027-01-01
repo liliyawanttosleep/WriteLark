@@ -75,6 +75,7 @@ internal sealed class TrialDriver
             case "slide": { var s = Roots().SelectMany(Find<Slider>).First(x => x.IsVisible); s.Value = double.Parse(a[1]); return "ok"; }
             case "choose": { foreach (var c in Roots().SelectMany(Find<ComboBox>).Where(x => x.IsVisible)) if (c.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Content == a[1]) is { } item) { c.SelectedItem = item; return "ok"; } return "error: no such choice"; }
             case "enter": { var t = Roots().SelectMany(Find<TextBox>).First(x => x.IsVisible && AutomationProperties.GetName(x) == a[1] || x is Wpf.Ui.Controls.TextBox p && p.PlaceholderText == a[1]); t.Text = a[2]; t.Focus(); return "ok"; }
+            case "file": Windows().SelectMany(w => Find<WriterView>(w)).First(v => v.IsVisible).Open(a[1]); return "ok";
             case "settings": _shell.Show(true); return "ok";
             case "quick": _shell.QuickOn(a[1], new FieldContext(App: a.Length > 2 ? a[2] : ""), null); return "ok";
             case "shot": Save(a[1], a.Length > 2 ? a[2] : ""); return "saved " + a[1];

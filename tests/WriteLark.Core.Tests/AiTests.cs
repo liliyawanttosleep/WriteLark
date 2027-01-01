@@ -77,6 +77,18 @@ public class CloudTests
         Assert.Empty(typeof(UserAction).GetConstructors());
     }
 
+    [Theory] [InlineData(true)] [InlineData(false)] public async Task Local_model_steps_in_only_when_allowed(bool allowed)
+    {
+        using var server = new HttpListener(); var port = Random.Shared.Next(20000, 40000); server.Prefixes.Add($"http://127.0.0.1:{port}/"); server.Start();
+        _ = Task.Run(async () => { try { while (true) { var c = await server.GetContextAsync(); var t = c.Request.Url!.AbsolutePath switch { "/health" => "{}", "/props" => "{\"model_path\":\"D:/m/Qwen3-4B-Q4_K_M.gguf\"}", _ => "data: {\"choices\":[{\"delta\":{\"content\":\"We have sold 1,200 units.\"}}]}\n\n" }; await c.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(t)); c.Response.Close(); } } catch (Exception) { } });
+        var f = new FakeService { Answer = _ => FakeService.Text("{}", HttpStatusCode.Unauthorized) }; var exe = typeof(AiTests_Marker).Assembly.Location; await using var local = new LocalModel(exe, () => exe) { Shared = $"http://127.0.0.1:{port}" };
+        var a = new Assistant(local, new Cloud(new HttpClient(f)), () => new("https://x.example/v1", "k", "m", ApiKind.OpenAiCompatible)) { MayFallBack = () => allowed }; Task<RewriteResult> Go() => a.RewriteAsync(Click, "We was sold 1,200 unit.", "fix", new Tone(WritingMode.Business, 70), null, default);
+        if (!allowed) { await Assert.ThrowsAsync<CloudException>(Go); return; }
+        var r = await Go(); Assert.Equal("We have sold 1,200 units.", r.Text); Assert.StartsWith("本地模型 Qwen3-4B（API", r.Engine); var asked = f.Seen.Count; await Go(); Assert.Equal(asked, f.Seen.Count);      // left alone for a while
+        a.TryServiceAgain(); Assert.Equal("m", a.EngineName);
+    }
+    private sealed class AiTests_Marker;
+
     [Fact] public async Task Rewrite_retries_when_a_number_got_lost()
     {
         var n = 0; string Say(string t) => "data: {\"choices\":[{\"delta\":{\"content\":\"" + t + "\"}}]}\n\n";

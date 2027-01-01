@@ -13,12 +13,34 @@ public sealed record NextIdea(string Text, string Zh);
 /// <summary>Rewriting, reviewing and continuing. Cloud only with a UserAction and only if the user switched it on.</summary>
 public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudConfig?> config)
 {
-    public string EngineName => config() is { } c ? c.Model : "本地模型";
-    public bool UsesCloud => config() is not null;
+    /// <summary>"本地模型" at the beginning means that nothing left this computer.</summary>
+    public string EngineName => Service() is { } c ? c.Model : "本地模型" + (local.Loaded.Length > 0 ? " " + ShortName(local.Loaded) : "") + (Down.Length > 0 ? "（" + Down + "）" : "");
+    public bool UsesCloud => Service() is not null;
+    /// <summary>May the local model step in when the service does not answer? Not when the user chose the service alone.</summary>
+    public Func<bool>? MayFallBack { get; init; }
+    /// <summary>Why the service is left alone for the moment; "" when all is well.</summary>
+    public string Down => config() is not null && Environment.TickCount64 < Interlocked.Read(ref _downUntil) ? _down : "";
+    private string _down = ""; private long _downUntil;
+    /// <summary>After a change of the settings the service gets a new chance at once.</summary>
+    public void TryServiceAgain() => Interlocked.Exchange(ref _downUntil, 0);
+    private CloudConfig? Service() => Down.Length > 0 ? null : config();
+    internal static string ShortName(string file) => Regex.Replace(file, @"[-_.](?:UD-)?(?:I?Q\d\w*|q\d_\w+|qat.*|F16|BF16|GGUF).*$", "", RegexOptions.IgnoreCase);
 
     private async IAsyncEnumerable<string> RunAsync(UserAction action, string system, string user, int maxTokens, [EnumeratorCancellation] CancellationToken ct, IReadOnlyList<(string User, string Answer)>? shots = null)
     {
-        if (config() is { } c) { if (shots is not null) system += "\n\nExamples:\n" + string.Join("\n\n", shots.Select(x => $"Text: {x.User}\nEdited: {x.Answer}")); await foreach (var p in cloud.GenerateAsync(c, action, system, user, maxTokens, ct).ConfigureAwait(false)) yield return p; yield break; }
+        if (Service() is { } c)
+        {
+            var full = shots is null ? system : system + "\n\nExamples:\n" + string.Join("\n\n", shots.Select(x => $"Text: {x.User}\nEdited: {x.Answer}")); var any = false; CloudException? broken = null;
+            await using var parts = cloud.GenerateAsync(c, action, full, user, maxTokens, ct).GetAsyncEnumerator(ct);
+            while (true)
+            {
+                try { if (!await parts.MoveNextAsync().ConfigureAwait(false)) break; }
+                catch (CloudException e) when (!any && MayFallBack?.Invoke() == true && local.Installed) { broken = e; break; }
+                any = true; yield return parts.Current;
+            }
+            if (broken is null) yield break;
+            _down = "API 没有成功：" + broken.Message; Interlocked.Exchange(ref _downUntil, Environment.TickCount64 + 5 * 60_000);
+        }
         if (!await local.EnsureAsync(ct).ConfigureAwait(false)) throw new CloudException(local.Installed ? "本地模型没有启动成功，可在设置里改用 API" : "还没有安装本地模型。请在设置里下载，或填写 API");
         await foreach (var p in local.ChatAsync(system, shots, user, maxTokens, 0.3, ct).ConfigureAwait(false)) yield return p;
     }

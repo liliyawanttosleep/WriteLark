@@ -39,6 +39,14 @@ public sealed class SettingsView : ScrollViewer
         _page.Children.Add(Make.Setting("在 Word 里检查", "不改动 Word 设置，也不安装加载项", Make.Switch(s.InWord, v => Set(x => x with { InWord = v }))));
         _page.Children.Add(Make.Setting("在其他桌面软件里检查", "读不到文字的软件可以选中后按快捷键", Make.Switch(s.InApps, v => Set(x => x with { InApps = v }))));
 
+        _page.Children.Add(Head("用哪个模型改写"));
+        var from = new ComboBox { Width = 250 }; System.Windows.Automation.AutomationProperties.SetAutomationId(from, "Source"); foreach (var (v, n) in new[] { (AiSource.Auto, "自动选择（推荐）"), (AiSource.Local, "只用本地模型"), (AiSource.Api, "只用 API") }) from.Items.Add(new ComboBoxItem { Content = n, Tag = v, IsSelected = v == s.UsedSource });
+        from.SelectionChanged += (_, _) => { Set(x => x with { Source = (AiSource)((ComboBoxItem)from.SelectedItem).Tag }); Dispatcher.BeginInvoke(Fill); };
+        var down = _engine.Assistant.Down; _page.Children.Add(Make.Setting("改写、建议和接下来写什么", (s.UsedSource, s.ApiUrl.Length > 0 && s.ApiModel.Length > 0) switch
+        {
+            (AiSource.Auto, true) => $"现在用 API（{s.ApiModel}），连不上时自动换成本地模型" + (down.Length > 0 ? "。刚才" + down + "，暂时用本地模型" : ""), (AiSource.Auto, false) => "没有填 API，现在用本地模型；填好 API 后会自动优先用它",
+            (AiSource.Api, false) => "还没有填 API，请在下面填写", (AiSource.Api, true) => $"只用 API（{s.ApiModel}），连不上时会提示", _ => "文字不会离开这台电脑"
+        } + "。打字时的检查和续写始终只用本地模型。", from));
         _page.Children.Add(Head("本地模型")); _page.Children.Add(ModelCard());
         _page.Children.Add(Head("API（可选）")); _page.Children.Add(ApiCard(s));
 
@@ -76,15 +84,20 @@ public sealed class SettingsView : ScrollViewer
     private FrameworkElement ModelCard()
     {
         var file = _engine.Models.File; var has = file is not null && File.Exists(file); var pick = Make.Act("选择已有的 GGUF 文件", () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "GGUF 模型|*.gguf" }; if (d.ShowDialog() == true) { Set(x => x with { ModelPath = d.FileName }); Fill(); } });
+        var folder = Make.Setting("模型文件夹", _engine.Models.Folder + "　放进去的 GGUF 模型会自动出现；LM Studio 和 Ollama 已有的也会找到", Make.Row(Make.Act("打开", () => { Directory.CreateDirectory(_engine.Models.Folder); Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_engine.Models.Folder}\"")); }), Make.Act("更换", () => { var d = new Microsoft.Win32.OpenFolderDialog { Title = "选择存放模型的文件夹" }; if (d.ShowDialog() == true) { Set(x => x with { ModelFolder = d.FolderName }); _engine.Models.Library.Refresh(); Fill(); } }), Make.Act("重新搜寻", () => { _engine.Models.Library.Refresh(); Fill(); })));
         if (_download is not null)
         {
             var bar = new ProgressBar { Maximum = 1, Value = _part }; var say = Make.Label(_progress, 12, Make.Text2);
             _tick = () => { bar.Value = _part; say.Text = _progress; }; return Make.Card(Make.Stack(Make.Label("正在下载 " + ModelStore.Title), bar.Gap(top: 8, bottom: 6), say, Make.Act("暂停下载", () => _download?.Cancel()).Gap(top: 8)));
         }
-        if (!has) return Make.Card(Make.Stack(Make.Label("还没有安装"), Make.Label("推荐 " + ModelStore.Title + "。需要约 4 GB 显存；没有独立显卡也能用，但较慢。安装前仍可使用基础拼写和语法检查。", 12, Make.Text2).Gap(top: 2, bottom: 10), Make.Row(Make.Act("下载推荐模型", Download, SymbolRegular.ArrowDownload24, true), pick), Make.Label(_progress, 12, "SpellBrush")));
+        if (!has) return Make.Stack(Make.Card(Make.Stack(Make.Label("没有找到本地模型"), Make.Label("推荐 " + ModelStore.Title + "。需要约 4 GB 显存；没有独立显卡也能用，但较慢。安装前仍可使用基础拼写和语法检查。", 12, Make.Text2).Gap(top: 2, bottom: 10), Make.Row(Make.Act("下载推荐模型", Download, SymbolRegular.ArrowDownload24, true), pick), Make.Label(_progress, 12, "SpellBrush"))).Gap(bottom: 6), folder);
         var state = _engine.Local.State switch { LocalState.Ready => "已就绪", LocalState.Loading => "加载中…", LocalState.Failed => "没有启动成功：显存可能不够", _ => "待命，写英文时自动加载" };
         var idle = new ComboBox { Width = 120 }; foreach (var m in new[] { 5, 10, 30, 120 }) idle.Items.Add(new ComboBoxItem { Content = m < 60 ? $"{m} 分钟" : "2 小时", Tag = m, IsSelected = m == _engine.Settings.Current.ModelIdleMinutes }); idle.SelectionChanged += (_, _) => Set(x => x with { ModelIdleMinutes = (int)((ComboBoxItem)idle.SelectedItem).Tag });
-        return Make.Stack(Make.Card(Make.Stack(Make.Label(Path.GetFileName(file) + "　" + state), Make.Label("只监听本机，带随机密钥。", 12, Make.Text2).Gap(top: 2, bottom: 10), Make.Row(pick))).Gap(bottom: 6), Make.Setting("空闲多久后释放显存", "下次写英文时会重新加载，约 5 到 30 秒", idle));
+        var found = _engine.Models.Library.Found; var own = _engine.Settings.Current.ModelPath; var which = new ComboBox { MinWidth = 330 }; System.Windows.Automation.AutomationProperties.SetAutomationId(which, "Model"); which.Items.Add(new ComboBoxItem { Content = "自动选择（按显存挑最合适的）", Tag = "", IsSelected = own.Length == 0 });
+        foreach (var m in found) which.Items.Add(new ComboBoxItem { Content = $"{m.Name}　{m.Bytes / 1e9:F1} GB" + (m.Score > 0 ? "　已实测" : ""), Tag = m.Path, ToolTip = m.Path, IsSelected = m.Path.Equals(own, StringComparison.OrdinalIgnoreCase) }); if (which.SelectedIndex < 0) which.Items.Add(new ComboBoxItem { Content = Path.GetFileName(own), Tag = own, IsSelected = true });
+        which.SelectionChanged += (_, _) => { Set(x => x with { ModelPath = (string)((ComboBoxItem)which.SelectedItem).Tag }); Dispatcher.BeginInvoke(Fill); };
+        var loaded = _engine.Local.State == LocalState.Ready && _engine.Local.Loaded.Length > 0 ? _engine.Local.Loaded + "　" : "";
+        return Make.Stack(Make.Card(Make.Stack(Make.Label(loaded + state), Make.Label($"找到 {found.Count} 个本地模型。显存不够或太慢时，会自动换小一些的。", 12, Make.Text2).Gap(top: 2, bottom: 10), Make.Row(which, pick))).Gap(bottom: 6), folder, Make.Setting("空闲多久后释放显存", "下次写英文时会重新加载，约 5 到 30 秒", idle));
     }
     private Action? _tick;
 
@@ -124,11 +137,11 @@ public sealed class SettingsView : ScrollViewer
         var save = Make.Act("保存并启用", () =>
         {
             var c = Now(); if (!Providers.IsSafe(c.BaseUrl)) { say.Text = "接口地址要以 https:// 开头（本机地址除外）"; return; } if (c.Model.Length == 0) { say.Text = "还没有选模型"; return; }
-            Set(x => x with { CloudOn = true, ApiUrl = c.BaseUrl, ApiModel = c.Model, ApiType = (kind.SelectedItem as ComboBoxItem)?.Tag as ApiKind?, ApiKey = key.Password.Length > 0 ? SettingsStore.Protect(key.Password.Trim()) : x.ApiKey }); Fill();
+            Set(x => x with { CloudOn = true, Source = x.UsedSource == AiSource.Local ? AiSource.Auto : x.UsedSource, ApiUrl = c.BaseUrl, ApiModel = c.Model, ApiType = (kind.SelectedItem as ComboBoxItem)?.Tag as ApiKind?, ApiKey = key.Password.Length > 0 ? SettingsStore.Protect(key.Password.Trim()) : x.ApiKey }); Fill();
         }, primary: true);
         var g = new Grid(); g.ColumnDefinitions.Add(new() { Width = new GridLength(90) }); g.ColumnDefinitions.Add(new()); var row = 0;
         foreach (var (n, e) in new (string, FrameworkElement)[] { ("服务商", providers), ("接口地址", url), ("密钥", key), ("模型", model), ("接口类型", kind) }) { g.RowDefinitions.Add(new() { Height = GridLength.Auto }); g.Children.Add(Make.Label(n, 13).At(row)); e.Margin = new Thickness(0, 0, 0, 8); g.Children.Add(e.At(row++, 1)); }
-        return Make.Stack(Make.Setting("改写和建议使用 API", s.CloudOn ? $"正在用 {s.ApiModel}。只有你点按钮时才发送文字；打字时的检查和续写不会发送" : "关闭时全部用本地模型", Make.Switch(s.CloudOn, v => { Set(x => x with { CloudOn = v && x.ApiUrl.Length > 0 }); Fill(); })),
+        return Make.Stack(Make.Label("只有你点按钮时才发送文字。", 12, Make.Text2).Gap(bottom: 6),
             Make.Setting("允许把页面上下文一起发送", "用 API 想“接下来写什么”时，附上正在回复的内容", Make.Switch(s.CloudSeesPage, v => Set(x => x with { CloudSeesPage = v }))),
             Make.Card(Make.Stack(g, Make.Row(test, save), say, Make.Label("密钥用 Windows 加密后保存在本机，换电脑需要重新填写。", 12, Make.Text3).Gap(top: 4))));
     }

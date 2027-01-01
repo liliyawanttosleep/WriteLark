@@ -31,14 +31,15 @@ public sealed class Engine : IAsyncDisposable
         _harper = new HarperClient(paths.Harper, ChildProcesses.Add);
         Book = new WordBook(paths.Dictionary);
         Models = new ModelStore(paths, settings);
-        Local = new LocalModel(paths.Llama, () => Models.File) { Shared = App.IsTrial && Environment.GetEnvironmentVariable("WRITELARK_TRIAL_MODEL") is { Length: > 0 } at && at.StartsWith("http://127.0.0.1:", StringComparison.Ordinal) ? at : null, Enabled = settings.Current.Deep || settings.Current.Completion, IdleMinutes = settings.Current.ModelIdleMinutes };
+        Local = new LocalModel(paths.Llama, () => Models.File) { Shared = App.IsTrial && Environment.GetEnvironmentVariable("WRITELARK_TRIAL_MODEL") is { Length: > 0 } at && at.StartsWith("http://127.0.0.1:", StringComparison.Ordinal) ? at : null, Enabled = settings.Current.Deep || settings.Current.Completion, IdleMinutes = settings.Current.ModelIdleMinutes, Choose = Models.Choose, Unfit = Models.Library.Avoid };
         Checker = new Checker(_harper, Book, new SkipTracker(), Local, File.ReadAllText(paths.ExtraWords).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) { Personal = Words(settings.Current) };
-        Assistant = new Assistant(Local, Cloud, settings.Cloud) { Corrector = CorrectAsync, Kept = (doc, word) => Checker!.Skips.IsKept(doc, word) };
+        Assistant = new Assistant(Local, Cloud, settings.Cloud) { MayFallBack = () => settings.Current.UsedSource == AiSource.Auto, Corrector = CorrectAsync, Kept = (doc, word) => Checker!.Skips.IsKept(doc, word) };
         settings.Changed += (a, b) =>
         {
             Local.Enabled = b.Deep || b.Completion; Local.IdleMinutes = b.ModelIdleMinutes;
             if (!ReferenceEquals(a.Words, b.Words)) Checker.Personal = Words(b);
-            if (a.ModelPath != b.ModelPath) _ = Local.StopAsync();
+            if ((a.ModelPath, a.ModelFolder) != (b.ModelPath, b.ModelFolder)) _ = Local.StopAsync();
+            if ((a.Source, a.ApiUrl, a.ApiKey, a.ApiModel) != (b.Source, b.ApiUrl, b.ApiKey, b.ApiModel)) Assistant!.TryServiceAgain();
             if ((a.Mode, a.Level, a.Citation, a.Section, a.Live, a.Deep) != (b.Mode, b.Level, b.Citation, b.Section, b.Live, b.Deep) || !ReferenceEquals(a.Words, b.Words) || !ReferenceEquals(a.Locks, b.Locks) || !ReferenceEquals(a.OffAt, b.OffAt)) Refresh?.Invoke();
         };
         Local.StateChanged += () => { if (Local.State == LocalState.Ready) Refresh?.Invoke(); else if (Local.State == LocalState.Failed) AppLog.Note("model did not start: " + Local.Failure); };
