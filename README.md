@@ -30,7 +30,8 @@ Windows 10 or 11, 64-bit. The local model wants 4 GB of graphics memory; where i
 - **Google Docs** draws its text, so an extension cannot read it. Select and use the hotkey.
 - Programs that draw their own interface (some chat programs) may not be readable either. Use the hotkey.
 - Code editors, terminals and password managers are left alone. Programs running as administrator are not supported.
-- A small local model rewrites less well than a large one. Read important texts again yourself.
+- **Check a rewrite before you use it.** The program compares figures, dates, quotations, negations and limits and warns about what it notices, but the small local model can still shift the meaning: in a test with 40 rewrites, 4 did so seriously and without a warning. For important texts use your own API, and read the result again.
+- The checks miss some mistakes, mostly subtle ones that depend on the whole sentence (27 of 36 corrected in a hard test).
 
 ## Privacy
 

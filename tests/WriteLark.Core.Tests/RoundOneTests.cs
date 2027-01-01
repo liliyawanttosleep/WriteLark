@@ -92,6 +92,21 @@ public class RoundOneTests
         Assert.NotEmpty(TextTools.Judged("The rent must be paid before 5 May.", "The rent must be paid by 5 May.")); Assert.Empty(TextTools.Judged("The rent must be paid before 5 May.", "The rent must be paid prior to 5 May."));
     }
 
+    [Theory]
+    [InlineData("I can start at the earliest on 1 September.", "I can start on 1 September.", false)]
+    [InlineData("I can start at the earliest on 1 September.", "The earliest I can start is 1 September.", true)]
+    [InlineData("We can take back the three boxes.", "We can, however, return the three boxes.", false)]
+    [InlineData("I don't want to stop paying.", "I'm not willing to stop paying.", false)]
+    [InlineData("If you end it early, you owe us the rest.", "If it ends early, the rest is due.", false)]
+    [InlineData("Only three came.", "Just three came.", true)]
+    public void Limits_and_duties_stay(string before, string after, bool fine) => Assert.Equal(fine, !TextTools.Judged(before, after).Any());
+
+    [Fact] public void Quotations_stay_word_for_word()
+    {
+        Assert.Equal("\"I fix the thing in front of me,\" he said.", TextTools.KeepQuotes("\"I fix the thing in front of me,\" he say.", "\"I fixed the thing in front of me,\" he said."));
+        Assert.Equal("He says \"a b c\".", TextTools.KeepQuotes("He says \"a b c\".", "He says that a b c.")); Assert.Equal("new", TextTools.KeepQuotes("old", "new"));
+    }
+
     [Fact] public void The_conclusion_goes_last()
     {
         string[] p = ["Nowadays many students miss lectures.", "In conclusion, record them.", "Firstly, they help.", "However, some disagree."]; var roles = new Dictionary<int, string> { [0] = "开头", [1] = "结论", [2] = "论点", [3] = "反方" };

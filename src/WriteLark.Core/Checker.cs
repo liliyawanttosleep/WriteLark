@@ -357,7 +357,10 @@ public sealed partial class Checker(HarperClient harper, WordBook book, SkipTrac
         // "In my third year I": the comma is a choice.
         if (e.Text.Trim() == "," + e.Old.Trim() || e.Text.TrimEnd() == e.Old.TrimEnd() + ",") { var lead = Regex.Match(sentence + (e.Text.Trim()[0] == ',' ? "" : e.Old), @"(?:^|[.!?]\s+)(?:In|On|At|During|After|Before|For|By)\s+(?:[\w'’-]+\s*){1,5}$"); if (lead.Success) return true; }
         if (e.Old.Trim() is "u" or "U" or "ur" or "r" && !e.Text.Trim().StartsWith("you", StringComparison.OrdinalIgnoreCase) && !e.Text.Trim().StartsWith("are", StringComparison.OrdinalIgnoreCase)) return true;
+        // "It takes ten minutes at most": a figure is never superfluous, unless it stands there twice.
+        if (e.Text.Trim().Length == 0 && Regex.Match(e.Old, @"\d+|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million)\b", RegexOptions.IgnoreCase) is { Success: true } figure && !Regex.IsMatch(sentence + " " + after, @"\b" + figure.Value + @"\b", RegexOptions.IgnoreCase)) return true;
         // Idioms as people say them.
+        if (Regex.IsMatch(sentence + e.Old, @"\bat (?:the (?:very )?(?:earliest|latest)|least|most)$", RegexOptions.IgnoreCase)) return true;
         if (Regex.IsMatch(sentence, @"\b[Ff]ingers\s*$") || e.Old == "crossed" && e.Text == "crossed," || Regex.IsMatch(sentence, @"\b(?:hit|on|off|above|below)\s*$", RegexOptions.IgnoreCase) && Regex.IsMatch(e.Text + after, @"^\s*(?:the|a|our)?\s*target\b")) return true;
         // "Were the instrument as clean as they suggest": one instrument.
         if (Regex.IsMatch(e.Text, "^" + Regex.Escape(e.Old) + "e?s$") && Regex.IsMatch(sentence, @"(?:^|[.!?;,]\s+)(?:Were|Should|Had)\s+(?:the|this|that|a|an|my|your|our|their|his|her|its)\s+(?:\w+\s+)?$", RegexOptions.IgnoreCase)) return true;

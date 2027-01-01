@@ -60,10 +60,11 @@ public sealed partial class Assistant(LocalModel local, Cloud cloud, Func<CloudC
         }
         async Task<(string, List<string>)> PartAsync(string body, bool item)
         {
-            var good = Corrector is null ? body : await Corrector(body, doc, ct).ConfigureAwait(false); if (TextTools.Lost(body, good).Count > 0) good = body;
+            var good = Corrector is null ? body : await Corrector(body, doc, ct).ConfigureAwait(false); if (TextTools.Lost(body, good).Count > 0 || TextTools.Judged(body, good).Any(j => j.Contains('→'))) good = body;      // the later checks compare with this text, so nothing may get lost here
+            good = TextTools.KeepQuotes(body, good);      // also from the corrector: its hints about a quotation are for the user to take
             if (goal == "fix" && Corrector is not null && !UsesCloud || good.Count(char.IsWhiteSpace) < 2) return (good, []);
             // What somebody said is quoted as it was said.
-            var quotes = Regex.Matches(good, "[\"“][^\"“”\n]*\\s[^\"“”\n]*\\s[^\"“”\n]*[\"”]").Select(m => m.Value).ToList(); if (good.Count(c => c == '"') % 2 != 0) quotes.Clear(); var open = good;
+            var quotes = TextTools.Quotations(good).Select(m => m.Value).ToList(); if (good.Count(c => c == '"') % 2 != 0) quotes.Clear(); var open = good;
             for (var k = 0; k < quotes.Count; k++) { var at = good.IndexOf(quotes[k], StringComparison.Ordinal); good = good[..at] + "\"" + Said(k) + (quotes[k][^2] is ',' or '.' or '?' or '!' ? quotes[k][^2] : "") + "\"" + good[(at + quotes[k].Length)..]; }
             string Back(string s) { for (var k = 0; k < quotes.Count; k++) s = Regex.Replace(s, "[\"“]" + Said(k) + "[,.?!]?[\"”][,.]?(?<=[\"”])|[\"“]" + Said(k) + "[,.?!]?[\"”]", _ => quotes[k]); return s; }
             if (quotes.Count > 0 && Regex.Replace(good, "[\"“]QUOTE\\d+[,.?!]?[\"”]", "").Count(char.IsWhiteSpace) < 4) return (open, []);

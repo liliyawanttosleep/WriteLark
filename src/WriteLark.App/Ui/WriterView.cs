@@ -167,7 +167,7 @@ public sealed class WriterView : Grid
                 if (pos < text.Length) body.Inlines.Add(new Run(Fold(text[pos..], true, false)));
             }
             Draw();
-            _side.Children.Add(Make.Label($"{r.Changes.Count} 处修改 · {r.Engine}", 14, Make.Text1, true).Gap(bottom: 4)); _side.Children.Add(Make.Label("点某处可以保留原文", 12, Make.Text3).Gap(bottom: 8));
+            _side.Children.Add(Make.Label($"{r.Changes.Count} 处修改 · {r.Engine}", 14, Make.Text1, true).Gap(bottom: 4)); _side.Children.Add(Make.Label("点某处可以保留原文" + (r.Engine == "本地模型" ? "。本地模型偶尔会改变意思，应用前请核对事实、日期和条件。" : ""), 12, Make.Text3).Gap(bottom: 8));
             if (r.Lost.Count > 0) _side.Children.Add(Make.Card(Make.Label("请核对：" + string.Join("；", r.Lost.Take(6)), 13, "SpellBrush"), 10).Gap(bottom: 8));
             _side.Children.Add(Make.Row(Make.Act("应用", _take = () =>
             {

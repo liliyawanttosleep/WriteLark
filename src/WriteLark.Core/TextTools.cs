@@ -113,13 +113,37 @@ public static partial class TextTools
         if (ask.Success && !Regex.IsMatch(before, @"\b(?:requir\w*|recommend\w*|mandatory|necess\w*|essential|prefer\w*|must|needs?|have to|has to|important|should)\b", RegexOptions.IgnoreCase)) yield return $"nobody said that it '{ask.Value}'";
     }
     /// <summary>Verdicts, and who did what: "left the sample" is not "were excluded", "not fatal" is not "not critical", "I am not convinced" is not "does not show".</summary>
-    public static IEnumerable<string> Judged(string before, string after)
+    public static IEnumerable<string> Judged(string before, string after) => Changed(before, after).Concat(LimitWords.Where(l => l.Is.IsMatch(before) && !l.Stays.IsMatch(after)).Select(l => l.Is.Match(before).Value + " → ?"));
+
+    /// <summary>Words that limit a promise or a duty, and what may stand for them.</summary>
+    private static readonly (Regex Is, Regex Stays)[] LimitWords = [.. new (string, string)[]
+    {
+        (@"\bat the earliest\b|\bno earlier than\b", @"\bearliest\b|\bno(?:t|t any)? (?:earlier|sooner|before)\b|\bnot before\b"), (@"\bat the latest\b|\bno later than\b", @"\blatest\b|\bno(?:t)? later\b|\bby\b"),
+        (@"\bat least\b", @"\bat least\b|\bminimum\b|\bno (?:less|fewer)\b|\bor more\b|\bat a minimum\b"), (@"\bat most\b|\bup to\b(?! date)|\bno more than\b", @"\bat most\b|\bup to\b|\bno more\b|\bmaximum\b|\bnot (?:more|exceed)|\bor (?:less|fewer)\b"),
+        (@"\bonly\b", @"\b(?:only|just|solely|merely|exclusively|alone|nothing but|limited)\b"), (@"\bunless\b", @"\b(?:unless|except|if|provided|until|without)\b"),
+        (@"\byou (?:owe|must pay|will pay|have to pay|pay)\b", @"\byou(?:r)?\b"),
+    }.Select(p => (new Regex(p.Item1, RegexOptions.IgnoreCase), new Regex(p.Item2, RegexOptions.IgnoreCase)))];
+
+    /// <summary>Quotations of three words or more.</summary>
+    [GeneratedRegex("[\"“][^\"“”\n]*\\s[^\"“”\n]*\\s[^\"“”\n]*[\"”]")] private static partial Regex Quotation();
+    public static IReadOnlyList<Match> Quotations(string text) => [.. Quotation().Matches(text).Cast<Match>()];
+    /// <summary>What somebody said stays as it was said; if the quotations no longer match, the whole text does.</summary>
+    public static string KeepQuotes(string before, string after)
+    {
+        if (before.Count(c => c == '"') % 2 != 0) return after; var (a, b) = (Quotations(before), Quotations(after)); if (a.Count == 0) return after; if (a.Count != b.Count) return before;
+        for (var k = b.Count - 1; k >= 0; k--) after = after.Remove(b[k].Index, b[k].Length).Insert(b[k].Index, a[k].Value);
+        return after;
+    }
+
+    private static IEnumerable<string> Changed(string before, string after)
     {
         foreach (var w in Verdict().Matches(before).Select(m => m.Value.ToLowerInvariant()).Distinct()) if (!after.Contains(w[..Math.Min(6, w.Length)], StringComparison.OrdinalIgnoreCase)) yield return w;
         if (Own().Match(before) is { Success: true } own && !Regex.IsMatch(after, @"\b(?:I|my|me|we|our|us)\b", RegexOptions.IgnoreCase)) yield return own.Value;
         if (Regex.Match(after, @"\b(?:excluded|removed|eliminated|discarded|omitted)\b", RegexOptions.IgnoreCase) is { Success: true } act && !Regex.IsMatch(before, @"\b(?:exclu|remov|eliminat|discard|omit|delet|drop|cut|took out|taken out|get rid|got rid)\w*", RegexOptions.IgnoreCase)) yield return act.Value;
         if (Regex.IsMatch(after, @"\bfail(?:s|ed)? to\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(before, @"\bfail|\bunable", RegexOptions.IgnoreCase)) yield return "fail to";
         if (Regex.Match(after, @"\b(?:(?i:(?:re)?visit(?:s|ed|ing)?)\b|return(?:ing)? to [A-Z])") is { Success: true } go && !Regex.IsMatch(before, @"\bvisit|\bsee you|\bcome|\breturn", RegexOptions.IgnoreCase)) yield return go.Value;       // "go back to Haoran" is a question to Haoran
+        if (Regex.IsMatch(before, @"\btake (?:\w+ ){0,3}back\b", RegexOptions.IgnoreCase) && Regex.IsMatch(after, @"\bwe (?:can|will|could|would)?\s*(?:, however, )?\s*return\b|\b(?:send|ship) (?:\w+ ){0,4}back\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(before, @"\breturn|\bsend", RegexOptions.IgnoreCase)) yield return "take back → return";
+        if (Regex.IsMatch(before, @"\b(?:don['’]?t|do not) want to\b", RegexOptions.IgnoreCase) && Regex.IsMatch(after, @"\b(?:not willing|unwilling|refuse)\b", RegexOptions.IgnoreCase)) yield return "not want → refuse";
         // "before 5 May" does not include that day, "by 5 May" does.
         foreach (Match m in Regex.Matches(before, @"\b(?<w>before|by|until|after|from|since) (?<d>(?:the )?(?:\d[\w:.,/]*(?: (?:January|February|March|April|May|June|July|August|September|October|November|December|[ap]\.?m\b))?|(?:January|February|March|April|May|June|July|August|September|October|November|December) \d+|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|noon|midnight))", RegexOptions.IgnoreCase))
             if (Regex.Matches(after, @"\b(?<w>before|by|on|until|after|from|since|prior to|no later than|till) (?:the )?" + Regex.Escape(Regex.Replace(m.Groups["d"].Value.TrimEnd('.', ','), "^the ", "", RegexOptions.IgnoreCase)), RegexOptions.IgnoreCase).Select(x => x.Groups["w"].Value.ToLowerInvariant()).Select(w => w is "prior to" ? "before" : w is "no later than" ? "by" : w is "till" ? "until" : w).ToList() is { Count: > 0 } there && !there.Contains(m.Groups["w"].Value.ToLowerInvariant())) { yield return m.Value + " → " + there[0]; }

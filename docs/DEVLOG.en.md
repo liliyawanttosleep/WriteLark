@@ -2,6 +2,14 @@
 
 Chinese version: `DEVLOG.zh-CN.md`. Newest first. Structure and commands: `../AGENTS.md`.
 
+## 2027-01-01 — Fixes before the release of 0.1.0
+
+- The grammar pass before a rewrite no longer touches quotations (`TextTools.KeepQuotes`) and may not lose limits or facts (`Judged` now also checks this step). The later checks compared with the text it had already changed, so they could not notice.
+- New checks: at the earliest / latest, at least / most, only, unless, "you owe", take back → return, not want → refuse (`LimitWords`, `Changed`).
+- False alarms: "at the earliest" became "at the early", and "ten minutes" was to be deleted from "It takes ten minutes at most". Figures are no longer suggested for deletion (`IsTaste`).
+- The program and the README say that a local rewrite has to be checked before use.
+- The user's decision: the ten roles need not all reach 90 (mean of round two: 71.6); publish after these fixes. No role has scored the program since.
+
 ## 2027-01-01 — Qwen3-4B against Qwen3-8B (both Q4_K_M): no change
 
 - 36 new sentences with subtle mistakes: 4B corrected 27, 8B 31. 24 correct but unusual sentences: 2 against 4 false alarms.
