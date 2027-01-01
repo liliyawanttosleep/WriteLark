@@ -2,6 +2,13 @@
 
 Chinese version: `DEVLOG.zh-CN.md`. Newest first. Structure and commands: `../AGENTS.md`.
 
+## 2027-01-01 — 0.2.1: the extension works in real editors, button for online documents, simpler setup
+
+- New test `tests/extension/real.mjs` (needs the internet, not part of e2e): Lexical, ProseMirror, Slate, Quill, Draft.js, CKEditor 5, TinyMCE, Trix and BlockNote pass typing, underlines, accepting, typing on and correcting all. In TinyMCE and Trix Ctrl+Z does not bring the old word back.
+- Fixed: the caret stayed behind a corrected word; Slate took corrections back; text in CKEditor was not seen (it sends no input event, so a MutationObserver watches).
+- Sites in `DRAWN` (Google Docs, Tencent Docs, Kingsoft Docs, Shimo, Word for the web) get a button; the program copies the selection with Ctrl+C (`grab`, only with a browser in front). Not tried on these sites, nor in Gmail or Outlook on the web, for want of an account.
+- The extension loads itself again when its folder holds another version. "安装浏览器扩展" in the settings and the tray menu.
+
 ## 2027-01-01 — 0.2.0: finds local models, chooses between local and API, files and format
 
 - `ModelLibrary` reads GGUF headers and looks for chat models in the model folder (setting, else `AIModels` on a drive, else `data/models`), LM Studio and Ollama; picks by tested score and free graphics memory; after a failed start or slow answers only smaller ones get a turn for half an hour. Not tried on a computer that has Ollama or LM Studio.

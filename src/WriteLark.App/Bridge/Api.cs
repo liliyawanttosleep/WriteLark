@@ -10,7 +10,7 @@ namespace WriteLark.App.Bridge;
 /// The requests that the browser extension can make. "check" and "complete" run while typing and have no way to reach a cloud
 /// service; "rewrite", "review" and "next" are sent by the extension only after a real click (event.isTrusted).
 /// </summary>
-public sealed class Api(Engine engine, Action showApp)
+public sealed class Api(Engine engine, Action showApp, Func<Task<bool>>? grab = null)
 {
     private const int MaxText = 200_000;
 
@@ -43,6 +43,7 @@ public sealed class Api(Engine engine, Action showApp)
             case "off": engine.SetOff(Engine.PlaceOf(context), (bool?)m["off"] == true); return State(context);
             case "pause": engine.SetPaused((bool?)m["on"] == true); return State(context);
             case "show": showApp(); return new { };
+            case "grab": return new { found = grab is not null && await grab().ConfigureAwait(false) };      // after a real click on the button in a drawn document
             default: throw new CloudException("扩展和程序版本不一致，请都更新到最新版");
         }
     }

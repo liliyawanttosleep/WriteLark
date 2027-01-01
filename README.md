@@ -18,7 +18,7 @@ An English writing assistant for Chinese speakers: it checks while you write and
 
 1. Download the zip, unpack it anywhere except `Program Files`, and run `WriteLark.exe`. It sits in the notification area.
 2. Models that are already in the model folder, LM Studio or Ollama are found, and one that fits into the graphics memory is chosen. If there is none, download the recommended one (2.5 GB) in 设置 → 本地模型 (settings, local model). Without it you still get basic spelling and grammar checks, but no errors that need an understanding of the sentence, no completion and no rewriting.
-3. Browser: load the extension with the three steps in 设置 → 浏览器, then reload your pages.
+3. Browser (once): press 开始安装 in 设置 → 浏览器. The address of the extensions page is copied; paste it into Chrome or Edge, switch on developer mode, drop the selected `extension` folder onto the page and reload your pages. Later versions load by themselves.
 4. Word and other programs need no installation. Where WriteLark cannot read the text, select it and press **Ctrl+Alt+G**.
 5. Starting with Windows is a switch in 设置 → 程序.
 
@@ -28,7 +28,7 @@ Windows 10 or 11, 64-bit. The local model wants 4 GB of graphics memory; where i
 
 ## Limits
 
-- **Google Docs** draws its text, so an extension cannot read it. Select and use the hotkey.
+- **Google Docs, Tencent Docs, Kingsoft Docs, Shimo and Word for the web** cannot be read or changed safely by an extension, so there are no live underlines. Select text and press the button in the lower right corner, then put the result back. It goes back as plain text: formatting inside the selection is lost.
 - Programs that draw their own interface (some chat programs) may not be readable either. Use the hotkey.
 - Code editors, terminals and password managers are left alone. Programs running as administrator are not supported.
 - **Check a rewrite before you use it.** The program compares figures, dates, quotations, negations and limits and warns about what it notices, but the small local model can still shift the meaning: in a test with 40 rewrites, 4 did so seriously and without a warning. For important texts use your own API, and read the result again.

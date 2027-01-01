@@ -28,6 +28,7 @@ public sealed class AppTarget : ITarget
 
     internal static bool Gone(Exception e) => e is ElementNotAvailableException or COMException or InvalidOperationException or ArgumentException or TimeoutException or UnauthorizedAccessException or NullReferenceException;
     public static string NameOf(int pid) { try { using var p = Process.GetProcessById(pid); return p.ProcessName; } catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return ""; } }
+    public static bool IsBrowser(string app) => app.ToLowerInvariant() is "chrome" or "msedge" or "brave" or "opera" or "vivaldi" or "firefox";
     public static bool Allowed(string app) => app.Length > 0 && !Never.Contains(app);
 
     /// <param name="focused">For tests on the invisible desktop, where no element has the system focus.</param>

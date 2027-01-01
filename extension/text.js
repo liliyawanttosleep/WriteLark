@@ -53,16 +53,31 @@ WL.text = (() => {
     if (!field.contains(r.startContainer)) return null; const a = offset(doc, r.startContainer, r.startOffset); let b = field.contains(r.endContainer) ? offset(doc, r.endContainer, r.endOffset) : doc.text.length; while (b > a && doc.text[b - 1] === '\n') b--; return a < 0 || b < 0 ? null : [Math.min(a, b), Math.max(a, b)];
   }
 
-  function setCaret(field, at) {
+  function putCaret(field, at) {
     if (isInput(field)) { field.setSelectionRange(at, at); return; }
     const doc = read(field), p = place(doc.parts, Math.min(at, doc.text.length), true); if (!p) return; (field.getRootNode().getSelection?.() ?? getSelection()).collapse(...p);
+  }
+  /** Editors with their own model put the caret back where they think it is, so this looks again until it stays. */
+  async function setCaret(field, at) {
+    putCaret(field, at); if (!slow(field)) return;
+    for (let k = 0, good = 0; k < 8 && good < 2; k++) { await pause(20); if (caret(field, read(field)) === at) good++; else { good = 0; putCaret(field, at); } }
   }
   /** Where a caret at c is after the edits [{start, length, text}]. */
   const moved = (c, edits) => { let d = 0; for (const e of [...edits].sort((a, b) => a.start - b.start)) { if (c >= e.start + e.length) d += e.text.length - e.length; else if (c > e.start) return e.start + d + e.text.length; } return c + d; };
 
   // Editors that keep their own model learn of a new selection a moment later.
-  const slow = f => f.closest?.('[data-lexical-editor], [data-slate-editor], .public-DraftEditor-content, .ProseMirror, .cm-editor, .ql-editor, .ck-editor__editable');
+  const slow = f => f.closest?.('[data-lexical-editor], [data-slate-editor], .public-DraftEditor-content, .ProseMirror, .cm-editor, .ql-editor, .ck-editor__editable, trix-editor');
   const pause = ms => new Promise(d => setTimeout(d, ms));
+
+  function command(text) {
+    if (!text) document.execCommand('delete');
+    else for (const [k, line] of text.split('\n').entries()) { if (k) document.execCommand('insertParagraph'); if (line) document.execCommand('insertText', false, line); }
+  }
+  function event(text, field) {
+    const places = () => { const s = field.getRootNode().getSelection?.() ?? getSelection(); return s?.rangeCount ? [new StaticRange(s.getRangeAt(0))] : []; };
+    const send = (inputType, data = null) => field.dispatchEvent(new InputEvent('beforeinput', { inputType, data, targetRanges: places(), bubbles: true, cancelable: true, composed: true }));
+    if (!text) send('deleteContentBackward'); else for (const [k, line] of text.split('\n').entries()) { if (k) send('insertParagraph'); if (line) send('insertText', line); }
+  }
 
   async function replace(field, start, end, text) {
     const doc = read(field), old = doc.text.slice(start, end);
@@ -75,12 +90,14 @@ WL.text = (() => {
     let r = range(doc, start, end);
     if (!r) { if (doc.text.trim() || start !== end) return false; r = document.createRange(); let n = field; while (n.firstElementChild && !/^(?:BR|IMG)$/.test(n.firstElementChild.tagName)) n = n.firstElementChild; r.setStart(n, 0); r.collapse(true); }      // an empty box: <div><br></div>
     field.focus({ preventScroll: true }); const s = field.getRootNode().getSelection?.() ?? getSelection(); s.removeAllRanges(); s.addRange(r);
-    if (slow(field)) await pause(25);
-    if (!text) document.execCommand('delete');
-    else if (!text.includes('\n')) document.execCommand('insertText', false, text);
-    else for (const [k, line] of text.split('\n').entries()) { if (k) document.execCommand('insertParagraph'); if (line) document.execCommand('insertText', false, line); }
-    if (slow(field)) await pause(10);
-    return read(field).text !== doc.text || old === text;
+    if (!slow(field)) { command(text); return read(field).text !== doc.text || old === text; }
+    await pause(25);
+    // Slate and CKEditor only listen to beforeinput, which the browser does not send for its own commands.
+    for (const way of field.closest('[data-slate-editor], .ck-editor__editable') ? [event, command] : [command, event]) {
+      way(text, field); await pause(way === event ? 30 : 10); if (old === text || read(field).text !== doc.text) { await pause(25); if (read(field).text !== doc.text) return true; }      // some take a change back a moment later
+      if (old === text) return true; const again = range(read(field), start, end); if (!again) return false; s.removeAllRanges(); s.addRange(again); await pause(25);
+    }
+    return false;
   }
 
   // Many places at once, back to front. Remembers how it was, so that one Ctrl+Z takes all of it back.

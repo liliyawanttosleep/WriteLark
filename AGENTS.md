@@ -41,3 +41,4 @@ powershell -File tools/publish.ps1 -Zip         # publish/WriteLark and the zip
 - WPF `TextBox` line numbers drift from character positions after line breaks; place things with `GetRectFromCharacterIndex` only.
 - WPF's `TextPatternRange.Move` makes an empty range one character long; move the endpoints instead.
 - Windows on the invisible desktop do not paint and get no input: key presses and the look of the underlines have to be checked by a person.
+- Web editors with their own model undo changes and move the caret a moment later; `text.js` checks that a change stayed. Test with `tests/extension/real.mjs`, not only the plain test pages.

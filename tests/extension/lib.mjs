@@ -52,12 +52,12 @@ const STUB = `(() => { const ports = new Map(); let next = Date.now();
 
 export class Browser {
   #socket; #next = 1; #waiting = new Map(); #sessions = new Map(); #child; errors = []; sent = []; hosts;
-  static async start(data, { dark = false, width = 1280, height = 800, extension: use = true } = {}) {
+  static async start(data, { dark = false, width = 1280, height = 800, extension: use = true, online = false } = {}) {
     const profile = process.env.CHROME_TEST_PROFILE; if (!profile) throw new Error('Run this through chrome_profile.py run -- node …');
     const b = new Browser(); b.hosts = new Hosts(data); b.use = use; const extension = path.join(path.resolve(data), 'extension-under-test'); fs.rmSync(extension, { recursive: true, force: true }); fs.cpSync(path.join(PROGRAM, 'extension'), extension, { recursive: true });
     const worker = path.join(extension, 'sw.js'); fs.writeFileSync(worker, STUB + fs.readFileSync(worker, 'utf8')); const file = path.join(profile, 'DevToolsActivePort'); fs.rmSync(file, { force: true });
     b.#child = spawn(CHROME, ['--headless=new', '--user-data-dir=' + profile, '--remote-debugging-port=0', ...(use ? ['--load-extension=' + extension] : []), '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--mute-audio', '--lang=zh-CN',
-      '--host-resolver-rules=MAP * 127.0.0.1', `--window-size=${width},${height}`, '--blink-settings=preferredColorScheme=' + (dark ? 0 : 1), 'about:blank'], { stdio: 'ignore' });
+      ...(online ? [] : ['--host-resolver-rules=MAP * 127.0.0.1']), `--window-size=${width},${height}`, '--blink-settings=preferredColorScheme=' + (dark ? 0 : 1), 'about:blank'], { stdio: 'ignore' });
     const [port, address] = (await until('Chrome', () => fs.existsSync(file) && fs.readFileSync(file, 'utf8').trim().split('\n').length === 2 && fs.readFileSync(file, 'utf8'), 20_000)).trim().split('\n');
     b.#socket = new WebSocket(`ws://127.0.0.1:${port}${address}`); await new Promise((done, fail) => { b.#socket.onopen = done; b.#socket.onerror = fail; }); b.#socket.onmessage = e => b.#receive(JSON.parse(e.data));
     await b.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'browser', exclude: true }, { type: 'tab', exclude: true }, {}] }); if (use) await until('service worker', () => b.worker, 15_000); return b;

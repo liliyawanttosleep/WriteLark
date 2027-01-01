@@ -2,6 +2,13 @@
 
 英文版：`DEVLOG.en.md`。新的在前。结构和命令见 `../AGENTS.md`。
 
+## 2027-01-01 — 0.2.1：浏览器扩展在真实编辑器里可用，在线文档按钮，安装更简单
+
+- 新测试 `tests/extension/real.mjs`（需要联网，不在 e2e 里）：Lexical、ProseMirror、Slate、Quill、Draft.js、CKEditor 5、TinyMCE、Trix、BlockNote，输入、划线、接受、继续打字、一键修正都通过。TinyMCE 和 Trix 里 Ctrl+Z 找不回改之前的词。
+- 修正：改词后光标会停在改过的词后面；Slate 会撤回改动；CKEditor 里看不到文字（它不发 input 事件，现在用 MutationObserver）。
+- `DRAWN` 里的网站（Google Docs、腾讯文档、金山文档、石墨、网页版 Word）显示按钮，程序按 Ctrl+C 取选中文字（`grab`，只在浏览器位于最前时）。没有账号，没有在这些网站里实测；Gmail、Outlook 网页版也没有登录实测。
+- 扩展发现文件夹里的版本更新时自己重新加载。设置和托盘菜单里的“安装浏览器扩展”。
+
 ## 2027-01-01 — 0.2.0：自动搜寻本地模型，自动选择本地或 API，文件和格式
 
 - `ModelLibrary`：读 GGUF 文件头，在模型文件夹（设置，否则硬盘根目录的 `AIModels`，否则 `data/models`）、LM Studio、Ollama 里找能对话的模型；按实测分数和空闲显存挑选；启动失败或太慢，半小时内只换更小的。Ollama 和 LM Studio 的搜寻没有在装有它们的电脑上试过。

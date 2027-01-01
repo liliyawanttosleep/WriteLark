@@ -27,6 +27,10 @@ function ask(message) {
   });
 }
 
+// The program brings a newer extension into the same folder; Chrome keeps running the old one until it is loaded again.
+async function renew() { try { const disk = await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json(); if (disk.version !== chrome.runtime.getManifest().version) chrome.runtime.reload(); } catch {} }
+renew();
+
 async function broadcast(message) { for (const t of await chrome.tabs.query({})) chrome.tabs.sendMessage(t.id, message).catch(() => {}); }
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {

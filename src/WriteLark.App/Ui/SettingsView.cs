@@ -148,7 +148,13 @@ public sealed class SettingsView : ScrollViewer
 
     private FrameworkElement BrowserCard()
     {
-        var n = _shell.BrowserCount; var steps = Make.Label("1. 点“打开扩展文件夹”，记住它的位置\n2. 在 Chrome 地址栏输入 chrome://extensions（Edge 是 edge://extensions），打开“开发者模式”\n3. 点“加载已解压的扩展程序”，选那个 extension 文件夹\n之后刷新网页就能用。", 13, Make.Text2);
-        return Make.Card(Make.Stack(Make.Label(n > 0 ? $"已连接 {n} 个浏览器" : "还没有浏览器连接"), steps.Gap(top: 6, bottom: 10), Make.Row(Make.Act("打开扩展文件夹", () => Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{Path.Combine(_engine.Paths.Extension, "manifest.json")}\""))), Make.Act("复制文件夹路径", () => Clipper.Set(_engine.Paths.Extension)))));
+        var n = _shell.BrowserCount; var steps = Make.Label("点“开始安装”后，扩展页的地址已经复制好，并会打开一个文件夹，里面选中的就是扩展：\n1. 在 Chrome 或 Edge 的地址栏按 Ctrl+V，再按回车\n2. 打开页面上的“开发者模式”\n3. 把选中的 extension 文件夹拖进那个页面\n装好后刷新一次网页。以后扩展会随程序自动更新。", 13, Make.Text2);
+        return Make.Card(Make.Stack(Make.Label(n > 0 ? $"已连接 {n} 个浏览器" : "还没有浏览器连接"), steps.Gap(top: 6, bottom: 10), Make.Row(Make.Act("开始安装", () => StartBrowserSetup(_engine.Paths.Extension), primary: true), Make.Act("复制文件夹路径", () => Clipper.Set(_engine.Paths.Extension)))));
+    }
+
+    /// <summary>Chrome takes no extension from a program, so the user drops the folder there; everything else is prepared.</summary>
+    public static void StartBrowserSetup(string folder)
+    {
+        Clipper.Set("chrome://extensions"); Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{folder}\""));
     }
 }

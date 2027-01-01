@@ -11,8 +11,12 @@
 
   // ---- which boxes
   const SECRET = /pass|pwd|card|cvv|cvc|otp|captcha|verif|token|secret|iban|ssn|login|user-?name|phone|mobile|zip|postal|search|e-?mail|url/i;
+  // Documents whose text is painted or kept in the site's own model: a page script can neither read nor change them safely. They get a button instead.
+  const DRAWN = /^docs\.google\.com$/.test(location.hostname) ? /^\/(?:document|presentation)\//.test(location.pathname) : /^(?:docs\.qq\.com|(?:.+\.)?kdocs\.cn|(?:.+\.)?shimo\.im)$|^(?:word|.*word-edit).*\.officeapps\.live\.com$/.test(location.hostname);
+  const typingFrame = (() => { try { return /docs-texteventtarget/.test(window.frameElement?.className ?? ''); } catch { return false; } })();
   function fieldOf(node) {
-    if (!(node instanceof Element)) return null;
+    if (!(node instanceof Element) || typingFrame) return null;
+    if (DRAWN && node.isContentEditable && /officeapps/.test(location.hostname)) return null;
     if (node.tagName === 'TEXTAREA') return node.readOnly || node.disabled || node.closest('.CodeMirror, .monaco-editor, .ace_editor') || node.offsetWidth < 120 || node.offsetHeight < 18 || SECRET.test(node.name + ' ' + node.autocomplete) && /pass|card|otp|code/i.test(node.name + node.autocomplete) ? null : node;
     if (node.tagName === 'INPUT') return (node.type !== 'text') || node.readOnly || node.disabled || node.offsetWidth < 200 || SECRET.test([node.name, node.id, node.autocomplete, node.placeholder, node.getAttribute('aria-label'), node.getAttribute('role')].join(' ')) || node.getAttribute('role') === 'combobox' ? null : node;
     if (!node.isContentEditable) return null;
@@ -43,18 +47,21 @@
 
   // ---- the field in use
   let field = null, doc = null, issues = [], result = null, state = null, seq = 0, typedAt = 0, composing = false, off = false, ghost = '', ghostAt = -1, batch = null, wasSpell = null;
-  let checkTimer, ghostTimer, hoverTimer, leaveTimer, barTimer, drawFrame, watchTimer, places = [], open = null, byKey = false, nearby = '', clips = [], sizes;
+  let checkTimer, ghostTimer, hoverTimer, leaveTimer, barTimer, drawFrame, watchTimer, places = [], open = null, byKey = false, nearby = '', clips = [], sizes, edits = null, editTimer = 0, keyAt = 0;
 
   function attach(f) {
     if (f === field) return; detach(); field = f; surface(f); issues = []; result = null; doc = T.read(f); nearby = around(f); off = false;
     if (!docIds.has(f)) docIds.set(f, location.host + location.pathname + '#' + Math.random().toString(36).slice(2));
     clips = []; for (let p = f.parentElement; p && p !== document.documentElement; p = p.parentElement) if (getComputedStyle(p).overflow !== 'visible') clips.push(p);
     wasSpell = f.getAttribute('spellcheck');
-    sizes = new ResizeObserver(draw); sizes.observe(f); watchTimer = setInterval(moved, 400); schedule(60);
+    sizes = new ResizeObserver(draw); sizes.observe(f);
+    // CKEditor and others change their text themselves and send no input event.
+    if (!T.isInput(f)) { edits = new MutationObserver(() => { if (!editTimer) editTimer = setTimeout(() => { editTimer = 0; if (field !== f || busy || composing || !f.isConnected || T.read(f).text === doc.text) return; if (Date.now() - keyAt < 400) typedAt = Date.now(); changed(); }, 40); }); edits.observe(f, { childList: true, characterData: true, subtree: true }); }
+    watchTimer = setInterval(moved, 400); schedule(60);
   }
   function detach() {
     if (!field) return; if (wasSpell === null) field.removeAttribute('spellcheck'); else field.setAttribute('spellcheck', wasSpell);
-    sizes?.disconnect(); clearInterval(watchTimer); for (const t of [checkTimer, ghostTimer, hoverTimer, barTimer]) clearTimeout(t); seq++; field = null; doc = null; issues = []; places = []; ghost = ''; batch = null;
+    sizes?.disconnect(); edits?.disconnect(); edits = null; clearTimeout(editTimer); editTimer = 0; clearInterval(watchTimer); for (const t of [checkTimer, ghostTimer, hoverTimer, barTimer]) clearTimeout(t); seq++; field = null; doc = null; issues = []; places = []; ghost = ''; batch = null;
     closeCard(); bar.hidden = panel.hidden = badge.hidden = ghostBox.hidden = true; layer.replaceChildren(); host.remove();
   }
   let lastBox = '';
@@ -169,7 +176,7 @@
   function nextCard(from) { const i = issues.find(i => i.start >= from && places.some(p => p.issue === i)) ?? null; if (i) openCard(i, byKey); else closeCard(); }
   async function accept(i, f) {
     const key = byKey; doc = T.read(field); if (doc.text.substr(i.start, i.length) !== i.original) { closeCard(); schedule(0); return; }
-    const c = T.caret(field, doc), e = { start: i.start, length: i.length, text: f.text }; busy = true; await T.replace(field, i.start, i.start + i.length, f.text); if (c >= 0) T.setCaret(field, T.moved(c, [e])); changed(); busy = false; issues = issues.filter(x => x !== i); paint(); byKey = key; nextCard(i.start); showBadge(); if (!panel.hidden && !working) listIssues();
+    const c = T.caret(field, doc), e = { start: i.start, length: i.length, text: f.text }; busy = true; await T.replace(field, i.start, i.start + i.length, f.text); if (c >= 0) await T.setCaret(field, T.moved(c, [e])); changed(); busy = false; issues = issues.filter(x => x !== i); paint(); byKey = key; nextCard(i.start); showBadge(); if (!panel.hidden && !working) listIssues();
   }
   // The quick look must not replace what the thorough one knows ("eated" was "ate" and does not become "eater" for a second).
   function keepKnown(quick, text) {
@@ -180,7 +187,7 @@
   let applying = false;
   async function apply(edits, end) { if (applying || !edits.length) return; applying = true; issues = issues.filter(i => !edits.some(e => e.start === i.start && e.length === i.length)); try { await replaceIn(edits, end); } finally { applying = false; } }
   async function replaceIn(edits, end) { doc = T.read(field); const c = end ?? T.caret(field, doc);   /* after a rewrite the writer goes on behind it */
-    busy = true; closeCard(); batch = await T.replaceAll(field, edits); if (c >= 0) T.setCaret(field, T.moved(c, edits)); changed(); busy = false; schedule(50); }
+    busy = true; closeCard(); batch = await T.replaceAll(field, edits); if (c >= 0) await T.setCaret(field, T.moved(c, edits)); changed(); busy = false; schedule(50); }
   async function fixAll() {
     const text = doc.text, f = field; if (pending) { schedule(0); fill(body, el('div', { className: 'title', textContent: '正在检查，马上就改…' }), el('div', { className: 'load' })); for (let n = 0; n < 150 && pending; n++) await new Promise(r => setTimeout(r, 100)); if (f !== field || doc.text !== text) return; }
     const sure = issues.filter(i => i.kind !== 'style' && !i.unsure && i.fixes.length); if (!sure.length && issues.length) { listIssues(); body.prepend(el('p', { className: 'warn', textContent: '没有必须改的错误。剩下的是风格或不确定的建议，请逐条选择。' })); return; }
@@ -228,7 +235,7 @@
   async function insertSentence(s) {
     doc = T.read(field); const t = doc.text, c = T.caret(field, doc); let at = c >= 0 ? c : t.length;
     if (at > 0 && at < t.length && t[at] !== '\n' && !/(?:^|[.!?\n]\s*)$/.test(t.slice(0, at))) { const m = /[.!?]+(?=\s|$)|(?=\n)|$/.exec(t.slice(at)); at += m.index + m[0].length; }
-    const put = (at > 0 && !/\s/.test(t[at - 1]) ? ' ' : '') + s + (at < t.length && !/\s/.test(t[at]) ? ' ' : ''); await T.replace(field, at, at, put); T.setCaret(field, at + put.length);
+    const put = (at > 0 && !/\s/.test(t[at - 1]) ? ' ' : '') + s + (at < t.length && !/\s/.test(t[at]) ? ' ' : ''); await T.replace(field, at, at, put); await T.setCaret(field, at + put.length);
   }
   function nextIdeas() {
     const c = T.caret(field, doc), at = c > 0 ? c : doc.text.length, text = doc.text.slice(0, at);
@@ -278,7 +285,7 @@
   document.addEventListener('scroll', e => { if (field) { if (!e.target.contains || e.target.contains(field) || e.target === field) { bar.hidden = true; draw(); } } }, { capture: true, passive: true });
   addEventListener('resize', () => field && draw(), { passive: true });
   addEventListener('keydown', e => {
-    if (!field || !e.isTrusted || composing || e.isComposing) return; const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (!field || !e.isTrusted || composing || e.isComposing) return; keyAt = Date.now(); const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && ghost && !ghostBox.hidden) { take(); const g = ghost, at = ghostAt; ghost = ''; busy = true; T.replace(field, at, at, g).then(() => { busy = false; changed(); }); }
     else if (e.key === 'Escape' && (!card.hidden || ghost || !panel.hidden || !bar.hidden)) { if (!ghost || !card.hidden || !panel.hidden) take(); ghost = ''; closeCard(); panel.hidden = bar.hidden = true; draw(); }
     else if (e.key === '.' && e.ctrlKey && !e.altKey && issues.length) { take(); const c = T.caret(field, doc), i = issues.find(i => i.start + i.length >= c && places.some(p => p.issue === i)) ?? places[0]?.issue; if (i) openCard(i, true); }
@@ -306,6 +313,19 @@
   .acts { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 } .body { overflow: auto; margin-top: 6px; min-height: 40px } .title { font-weight: 600; margin: 4px 0 } .item { display: flex; gap: 7px; align-items: flex-start; padding: 6px 0; border-top: 1px solid var(--line) } .item .dot { margin-top: 6px } .what { flex: 1; min-width: 0; overflow-wrap: anywhere } .note { color: var(--dim); font-size: 12px } .warn { color: #E5484D }
   .diff, .notes { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); border-radius: 8px; padding: 8px 10px; margin: 6px 0; line-height: 1.65 } .diff span { cursor: pointer; border-radius: 3px } .diff span:hover { background: var(--line) } .on ins { color: var(--go); font-weight: 600; text-decoration: none } .on del + ins { margin-left: 3px } .off del { color: inherit; text-decoration: none } .off ins { color: var(--dim); text-decoration: line-through; margin-left: 3px } .idea { border-top: 1px solid var(--line); padding: 7px 0 } .idea button { margin-top: 4px }
   .load { height: 3px; border-radius: 2px; margin: 10px 0; background: linear-gradient(90deg, var(--soft), var(--go), var(--soft)) 0 0 / 200% 100%; animation: go 1.2s linear infinite } @keyframes go { to { background-position: -200% 0 } } @media (prefers-reduced-motion: reduce) { .load { animation: none } }`;
+
+  // ---- the button for drawn documents: the program copies the selection, like its hotkey does
+  async function offerGrab() {
+    if (!DRAWN || innerWidth < 500 || innerHeight < 300) return; const hello = await ask({ type: 'hello', context: { host: location.host + location.pathname.slice(0, 80), title: document.title.slice(0, 200) } });
+    if (!hello.ok) { if (hello.error !== 'gone') setTimeout(offerGrab, 20000); return; } if (hello.data.offHere || hello.data.paused) return;
+    const home = el('writelark-ui', { style: { all: 'initial', position: 'fixed', right: '28px', bottom: '28px', zIndex: '2147483645' } }), root = home.attachShadow({ mode: 'closed' });
+    const say = el('div', { className: 'pop say', hidden: true, attrs: { role: 'status' } }), go = el('button', { className: 'main grab', textContent: '文雀：检查选中的文字', title: '先选中文字（全文按 Ctrl+A），再点这里。会在文雀窗口里检查和改写，然后放回原处。' });
+    // The caret and the selection stay in the document, or there would be nothing to copy.
+    for (const t of ['mousedown', 'pointerdown']) home.addEventListener(t, e => { e.preventDefault(); e.stopPropagation(); }); let timer; const tell = t => { say.textContent = t; say.hidden = false; clearTimeout(timer); timer = setTimeout(() => { say.hidden = true; }, 7000); };
+    go.addEventListener('click', async e => { e.stopPropagation(); if (!e.isTrusted || go.disabled) return; go.disabled = true; const r = await ask({ type: 'grab', wake: true }); go.disabled = false; if (!r.ok) tell('文雀程序没有运行，请先打开它。'); else if (!r.data.found) tell('没有取到英文。请先选中要检查的文字（全文按 Ctrl+A），再点这里。'); else say.hidden = true; });
+    root.append(el('style', { textContent: CSS + ' .say { position: absolute; right: 0; bottom: 42px; width: 250px } .grab { padding: 6px 14px; border-radius: 16px; box-shadow: 0 2px 10px #0004 } .grab:disabled { opacity: .5 } .grab { --go: #0a7f65; --bg: #fff; font: 13px/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif }' }), say, go); document.documentElement.append(home);
+  }
+  offerGrab();
 
   const now = fieldOf(document.activeElement); if (now) attach(now);
 })();

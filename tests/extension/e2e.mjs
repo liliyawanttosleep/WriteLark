@@ -68,6 +68,10 @@ try {
     const text = 'The results of the experiment was compared with earlier work and discussed in detail by the group. '.repeat(100); await p.eval(`document.getElementById('area').value = ${JSON.stringify(text)}; 0`); await p.clickOn('#area'); await sleep(2500);
     await p.eval(`window.slow = []; new PerformanceObserver(l => l.getEntries().forEach(e => slow.push(Math.round(e.duration)))).observe({ type: 'longtask', buffered: false }); 0`); await p.type('We think that this is a good idea and we will try', 45); await sleep(300); const slow = await p.eval('slow'); console.log('      超过 50 毫秒的任务:', JSON.stringify(slow)); assert.ok(slow.every(x => x < 120), JSON.stringify(slow));
   });
+  await test('drawn documents: a button instead of underlines', 'fields.html', async p => {
+    await sleep(500); assert.ok(!await p.find('grab')); const pages = path.join(import.meta.dirname, 'pages'), d = await b.openAs('docs.google.com', 'document/d/1/fields.html', pages).catch(() => null); assert.ok(d); await d.wait('grab');
+    await d.eval(`document.querySelectorAll('writelark-ui').forEach(e => e.click()); 0`); b.sent.length = 0; await sleep(300); assert.equal(b.sent.filter(m => m.type === 'grab').length, 0); await d.click('grab'); await d.wait('say', 'Ctrl+A'); assert.equal(b.sent.filter(m => m.type === 'grab').length, 1); await d.shot(path.join(shots, 'grab.png'));
+  });
   await test('program closed: quiet, and back when it returns', 'fields.html', async p => {
     b.hosts.down = true; b.hosts.kill(); await sleep(200); await p.clickOn('#area'); await p.type('He go home. '); await sleep(1200); assert.equal((await p.drawn()).filter(e => e.tag === 'i').length, 0); b.hosts.down = false; await sleep(4000); await p.type('Yes. '); await until('back', async () => (await p.drawn()).some(e => e.tag === 'i'), 9000);
   });

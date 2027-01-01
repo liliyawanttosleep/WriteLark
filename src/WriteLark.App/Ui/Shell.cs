@@ -26,7 +26,7 @@ public sealed class Shell
     public Shell(App app, AppPaths paths, string pipe, bool trial)
     {
         (_app, _paths, _trial) = (app, paths, trial); _settings = new SettingsStore(paths.Settings); Engine = new Engine(paths, _settings);
-        _bridge = new BridgeServer(new Api(Engine, () => _app.Dispatcher.BeginInvoke(ShowMain)), pipe);
+        _bridge = new BridgeServer(new Api(Engine, () => _app.Dispatcher.BeginInvoke(ShowMain), () => _app.Dispatcher.InvokeAsync(GrabAsync).Task.Unwrap()), pipe);
         Engine.Refresh += () => _bridge.Push(new { type = "refresh" });
         _settings.Changed += (a, b) => _app.Dispatcher.BeginInvoke(() => { if (a.Theme != b.Theme) ApplyTheme(); if (a.Hotkey != b.Hotkey && _keys is not null) HotkeyTaken = !_keys.Set(b.Hotkey); });
     }
@@ -75,7 +75,7 @@ public sealed class Shell
         void Add(string text, Action act, bool? on = null) { var i = new MenuItem { Header = text, IsCheckable = on is not null, IsChecked = on == true }; i.Click += (_, _) => act(); items.Add(i); }
         Add("打开写作窗口", ShowMain); Add("场景和正式度…", ToggleTone); items.Add(new Separator());
         Add("暂停检查", () => Engine.SetPaused(!Engine.Paused), Engine.Paused); Add("续写建议", () => _settings.Update(s => s with { Completion = !s.Completion }), _settings.Current.Completion);
-        items.Add(new Separator()); Add("设置", () => Show(true)); Add("退出", Quit);
+        items.Add(new Separator()); if (BrowserCount == 0) Add("安装浏览器扩展…", () => { Show(true); SettingsView.StartBrowserSetup(_paths.Extension); }); Add("设置", () => Show(true)); Add("退出", Quit);
     }
 
     /// <summary>The slider in the lower right corner, one click away.</summary>
@@ -94,11 +94,23 @@ public sealed class Shell
         {
             var front = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(front, out var pid); if (pid == Environment.ProcessId) return;
             if (_watcher is not null && await _watcher.PanelForSelectionAsync()) return;
-            var text = await Paste.SelectionAsync();
-            if (!Core.TextTools.HasEnglish(text)) { if (_watcher is null || !await _watcher.PanelAsync()) ShowMain(); return; }
-            QuickOn(text, new FieldContext(App: AppTarget.NameOf(pid), Title: Native.TitleOf(front), DocId: "quick:" + front), async t => { if (!Native.IsWindow(front)) return false; Native.SetForegroundWindow(front); await Task.Delay(150); return Native.GetForegroundWindow() == front && Paste.Into(t); });
+            if (!await CopyToPanelAsync(front, pid) && (_watcher is null || !await _watcher.PanelAsync())) ShowMain();
         }
         catch (Exception e) { AppLog.Error("hotkey", e); }
+    }
+
+    /// <summary>The button in a drawn document. Only with a browser in front, because it presses Ctrl+C there.</summary>
+    private async Task<bool> GrabAsync()
+    {
+        if (_trial) return false; var front = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(front, out var pid);
+        return AppTarget.IsBrowser(AppTarget.NameOf(pid)) && await CopyToPanelAsync(front, pid);
+    }
+
+    private async Task<bool> CopyToPanelAsync(nint front, int pid)
+    {
+        var text = await Paste.SelectionAsync(); if (!Core.TextTools.HasEnglish(text)) return false;
+        QuickOn(text, new FieldContext(App: AppTarget.NameOf(pid), Title: Native.TitleOf(front), DocId: "quick:" + front), async t => { if (!Native.IsWindow(front)) return false; Native.SetForegroundWindow(front); await Task.Delay(150); return Native.GetForegroundWindow() == front && Paste.Into(t); });
+        return true;
     }
 
     public void QuickOn(string text, FieldContext context, Func<string, Task<bool>>? putBack, Action? closed = null) { var p = new QuickPanel(Engine, text, context, putBack); p.Closed += (_, _) => closed?.Invoke(); p.Show(); }
