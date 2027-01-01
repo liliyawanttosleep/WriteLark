@@ -20,3 +20,7 @@ chat|can u [borrow=>lend] me ur charger?
 chat|he [dont=>doesnt/doesn't] care about me anymore
 chat|i [am very like=>really like] the ending
 quantity|I have too [many homeworks=>much homework] this week.
+tense|She [have went=>went] to the office yesterday.
+tense|They have [took=>taken] the wrong train.
+tense|I had never [saw=>seen] snow before.
+tense|He has [wrote=>written] to us twice.

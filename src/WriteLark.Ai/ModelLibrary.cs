@@ -22,7 +22,7 @@ public sealed class ModelLibrary(Func<IEnumerable<string>> folders, Func<string?
     private IReadOnlyList<ModelFile> _found = []; private long _at = -1;
 
     /// <summary>Results of tools/compare_models.py and the sentence tests; see docs/MODELS.md.</summary>
-    private static readonly (string Name, int Score)[] Tested = [("qwen3-4b", 60)];
+    private static readonly (string Name, int Score)[] Tested = [("qwen3-4b", 90), ("qwen3-8b", 70), ("qwen3.5-9b", 50), ("gemma-4-12b", 45), ("qwen3.5-4b", 40)];
 
     /// <summary>What was found; looked up again after a minute.</summary>
     public IReadOnlyList<ModelFile> Found { get { if (_at < 0) Refresh(); else if (Environment.TickCount64 - _at > 60_000) { _at = Environment.TickCount64; _ = Task.Run(Refresh); } return _found; } }
@@ -94,13 +94,13 @@ public sealed class ModelLibrary(Func<IEnumerable<string>> folders, Func<string?
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>A model that did not start or was too slow is left out for half an hour, so that a smaller one gets its turn.</summary>
+    /// <summary>A model that did not start or was too slow: for half an hour only smaller ones get a turn.</summary>
     public void Avoid(string path) => _avoid[path] = Environment.TickCount64;
 
     /// <summary>Tested models first, the best that fits. A model nobody tested only when there is no other; nothing above 15 billion, which would be slow to answer.</summary>
     public ModelFile? Pick(int freeMiB)
     {
-        var now = Environment.TickCount64; var all = Found; var open = all.Where(m => !_avoid.TryGetValue(m.Path, out var t) || now - t > 30 * 60_000).ToList(); if (open.Count == 0) open = [.. all];
+        var now = Environment.TickCount64; var all = Found; var limit = all.Where(m => _avoid.TryGetValue(m.Path, out var t) && now - t < 30 * 60_000).Select(m => m.Needs).DefaultIfEmpty(int.MaxValue).Min(); var open = all.Where(m => m.Needs < limit).ToList(); if (open.Count == 0) return all.MinBy(m => m.Needs);
         return open.Where(m => m.Needs <= freeMiB && m.Billions <= 15).MaxBy(m => (m.Score, m.Billions)) ?? open.OrderBy(m => m.Score == 0).ThenBy(m => m.Needs).FirstOrDefault();
     }
 

@@ -9,6 +9,8 @@ namespace WriteLark.Core;
 /// </summary>
 public sealed class EslRules
 {
+    private static readonly Dictionary<string, string> Participles = "went=gone|saw=seen|took=taken|wrote=written|ate=eaten|began=begun|broke=broken|spoke=spoken|chose=chosen|drove=driven|gave=given|knew=known|forgot=forgotten|drank=drunk|sang=sung|swam=swum|fell=fallen|flew=flown|grew=grown|threw=thrown|wore=worn|stole=stolen|rode=ridden|came=come|became=become|ran=run|did=done".Split('|').Select(x => x.Split('=')).ToDictionary(x => x[0], x => x[1]);
+
     private sealed record Rule(string Id, Regex Pattern, Func<Match, string?> Fix, string Why);
     private readonly WordBook _book;
     private readonly List<Rule> _rules = [];
@@ -90,6 +92,9 @@ public sealed class EslRules
         Add("did-base", @"\b(?<h>didnt|dont|doesnt|didn['’]t)\s+(?<v>[a-z]{3,})\b", m => _book.BaseOf(m.Groups["v"].Value) is { Length: > 0 } root && root != m.Groups["v"].Value && _book.Past(root) == m.Groups["v"].Value && root is not ("find" or "found") && m.Groups["v"].Value is not ("found" or "saw" or "felt" or "left" or "lay" or "bore" or "wound" or "ground") ? (m.Groups["h"].Value switch { "didnt" => "didn't", "dont" => "didn't", "doesnt" => "didn't", var h => h }) + " " + root : null, "did / didn't 后面用动词原形", false);
         Add("arrive-to", @"\b(?<v>arrive[sd]?|arriving) to (?=(?:the|my|our|your|this) (?<n>[a-z]+))", m => m.Groups["v"].Value + (Regex.IsMatch(_text[(m.Index + m.Length)..], @"^\w+ (?:city|country|town|capital)\b") ? " in " : " at "), "到达用 arrive at（地点）或 arrive in（城市、国家）", false);
         Add("been-last", @"\b(?<s>[Ii]|we|they|you|We|They|You|he|she|He|She) (?:have|has) been (?=[^.!?,;\n]{0,40}\b(?:last (?:year|month|week|summer|winter|spring|autumn|night)|yesterday)\b)", m => m.Groups["s"].Value + (m.Groups["s"].Value.ToLowerInvariant() is "we" or "they" or "you" ? " were " : " was "), "有明确的过去时间（last summer）用一般过去时", false);
+        // "She have went": with a past time "went", otherwise "has gone".
+        Add("have-went", @"(?<=(?:^|[.!?,;:\n]\s*|\b(?:and|but|because|when|if|so|since|although|think|know|said|hope)\s+)(?:I|[Ww]e|[Yy]ou|[Tt]hey|[Hh]e|[Ss]he|[Ii]t|(?:[Tt]he|[Mm]y|[Oo]ur|[Hh]is|[Hh]er|[Tt]heir|[Yy]our|[Tt]his|[Tt]hese|[Tt]hose)\s+\w+)\s+)(?:have|has)\s+(?<v>" + string.Join("|", Participles.Keys) + @")\b(?=[^.!?;\n]{0,60}\b(?:yesterday|ago|last (?:night|week|weekend|month|year|summer|winter|spring|autumn)|in (?:19|20)\d\d)\b)(?![^.!?;\n]{0,60}\bsince\b)", m => m.Groups["v"].Value, "有明确的过去时间，用一般过去式，不加 have / has");
+        Add("have-went", @"(?<=(?:^|[.!?,;:\n]\s*|\b(?:and|but|because|when|if|so|since|although|think|know|said|hope)\s+)(?:I|[Ww]e|[Yy]ou|[Tt]hey|[Hh]e|[Ss]he|[Ii]t|(?:[Tt]he|[Mm]y|[Oo]ur|[Hh]is|[Hh]er|[Tt]heir|[Yy]our|[Tt]his|[Tt]hese|[Tt]hose)\s+\w+)(?:\s+(?:have|has|had)|['’]ve)\s+(?:(?:already|never|just|ever|not|always)\s+)?)(?<v>" + string.Join("|", Participles.Keys) + @")\b", m => Participles[m.Value], "have / has / had 后面用过去分词");
         Add("forgot", @"(?<=\b(?:I|i|we|they|you) )forget\b(?=[^.!?,;\n]{0,50}\b(?:yesterday|last (?:week|month|year|night)|this morning)\b)", _ => "forgot", "有过去时间，用过去式", false);
         Add("written-apart", @"\b(?:alot|aswell|infact|incase|atleast|eachother|inspite|noone)\b", m => m.Value.ToLowerInvariant() switch { "alot" => "a lot", "aswell" => "as well", "infact" => "in fact", "incase" => "in case", "atleast" => "at least", "eachother" => "each other", "inspite" => "in spite", _ => "no one" }, "这是两个词，要分开写");
         Add("costed", @"\bcosted\b(?=\s+(?:me|you|him|her|us|them|a|an|about|too|more|less|only|over|\$|£|€|\d))", _ => "cost", "不规则动词：cost 的过去式还是 cost");

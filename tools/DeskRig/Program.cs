@@ -22,6 +22,7 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);      // otherwise it reports unscaled places on a scaled screen
         var request = Path.Combine(args[0], "ui-request.json"); var answer = Path.Combine(args[0], "ui-answer.json"); var timer = new System.Windows.Forms.Timer { Interval = 40 };
         timer.Tick += (_, _) =>
         {

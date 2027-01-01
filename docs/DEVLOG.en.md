@@ -2,6 +2,15 @@
 
 Chinese version: `DEVLOG.zh-CN.md`. Newest first. Structure and commands: `../AGENTS.md`.
 
+## 2027-01-01 — 0.2.0: finds local models, chooses between local and API, files and format
+
+- `ModelLibrary` reads GGUF headers and looks for chat models in the model folder (setting, else `AIModels` on a drive, else `data/models`), LM Studio and Ollama; picks by tested score and free graphics memory; after a failed start or slow answers only smaller ones get a turn for half an hour. Not tried on a computer that has Ollama or LM Studio.
+- `AiSource`: automatic / local only / API only. Automatic = the API first if there is one, the local model when it does not answer, a new try after five minutes. A cloud still gets text only after a click. Tested with a fake service, not with a real API.
+- Opens and saves text files (`TextFile`: keeps encoding and line ends, never overwrites a file that changed elsewhere); Word documents go to Word. `Formatter.Tidy` tidies the format without a model.
+- New rule: have / has went → went or gone, and 26 more verbs.
+- The test window `DeskRig` is DPI-aware now; places of the underlines checked at 100 % and 150 % scaling (coordinates on the invisible desktop, not by eye).
+- Five models compared; Qwen3-4B stays the default, see `docs/MODELS.md`.
+
 ## 2027-01-01 — Fixes before the release of 0.1.0
 
 - The grammar pass before a rewrite no longer touches quotations (`TextTools.KeepQuotes`) and may not lose limits or facts (`Judged` now also checks this step). The later checks compared with the text it had already changed, so they could not notice.

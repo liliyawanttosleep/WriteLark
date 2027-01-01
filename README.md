@@ -11,17 +11,18 @@ An English writing assistant for Chinese speakers: it checks while you write and
 - **Stays out of the way.** It never changes your text by itself. Hints you do not take go quiet, so deliberate misspellings are left alone.
 - **Knows the scene**: chat, mail, job application, essay or paper, detected automatically or fixed by you, with a slider for formality or academic density.
 - **Rewrites and completes**: more formal, more natural, shorter, politer, academic. You see each difference first, and one undo takes everything back. Grey text suggests what comes next; Tab accepts it.
-- **Local by default.** Checking and completion only use engines on your computer. You can add your own API for stronger rewriting; **text is sent only when you click**.
+- **Files and format**: open, edit and save txt, md and tex; Word documents are checked in Word. "整理格式" tidies spaces, punctuation, quotation marks, list marks and blank lines without touching a word.
+- **Local by default.** Checking and completion only use engines on your computer. You can add your own API: in automatic mode it comes first and the local model steps in when it does not answer, or you fix one of the two. **Text is sent only when you click**.
 
 ## Getting started
 
 1. Download the zip, unpack it anywhere except `Program Files`, and run `WriteLark.exe`. It sits in the notification area.
-2. In 设置 → 本地模型 (settings, local model) download the recommended model (2.5 GB). Without it you still get basic spelling and grammar checks, but no errors that need an understanding of the sentence, no completion and no rewriting.
+2. Models that are already in the model folder, LM Studio or Ollama are found, and one that fits into the graphics memory is chosen. If there is none, download the recommended one (2.5 GB) in 设置 → 本地模型 (settings, local model). Without it you still get basic spelling and grammar checks, but no errors that need an understanding of the sentence, no completion and no rewriting.
 3. Browser: load the extension with the three steps in 设置 → 浏览器, then reload your pages.
 4. Word and other programs need no installation. Where WriteLark cannot read the text, select it and press **Ctrl+Alt+G**.
 5. Starting with Windows is a switch in 设置 → 程序.
 
-Settings, words and the model are in `data` in the program folder, so the folder can be moved as a whole. API keys are encrypted by Windows and must be entered again on another computer. The interface is in Chinese.
+Settings and words are in `data` in the program folder, so the folder can be moved as a whole. So is the model, unless a drive has a folder `AIModels`, which several programs can share. Measured comparison of models: [docs/MODELS.md](docs/MODELS.md). API keys are encrypted by Windows and must be entered again on another computer. The interface is in Chinese.
 
 Windows 10 or 11, 64-bit. The local model wants 4 GB of graphics memory; where it is too slow, WriteLark falls back to its fast checks. The program is not code-signed, so Windows may warn about an unknown publisher.
 

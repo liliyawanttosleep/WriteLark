@@ -41,7 +41,9 @@ public class FormatterTests
             Make("Qwen3-4B-Q4_K_M", "model", true, 2_500_000); Make("Other-7B-Instruct-Q4_K_M", "model", true, 4_000_000); Make("Big-30B-Q4_K_M", "model", true, 9_000_000); Make("no-chat-3B", "model", false, 1_000_000); Make("some-mmproj", "mmproj", true, 1_000_000); File.WriteAllText(Path.Combine(root, "broken.gguf"), "GGUF?");
             var l = new ModelLibrary(() => [root, root, root + "-none"]); Assert.Equal(3, l.Refresh().Count); Assert.Equal(4, l.Found[0].Billions);
             Assert.StartsWith("Qwen3-4B", l.Pick(12000)!.Name);        // tested before larger
-            l.Avoid(l.Found[0].Path); Assert.StartsWith("Other-7B", l.Pick(12000)!.Name);       // never the 30B
+            Assert.Equal(["Qwen3-4B-Q4_K_M", "Big-30B-Q4_K_M", "Other-7B-Instruct-Q4_K_M"], l.Found.Select(m => m.Name));
+            File.Delete(l.Found[0].Path); l.Refresh(); Assert.StartsWith("Other-7B", l.Pick(12000)!.Name);      // never the 30B
+            l.Avoid(l.Found[0].Path); Assert.StartsWith("Other-7B", l.Pick(12000)!.Name); l.Avoid(l.Found[1].Path); Assert.StartsWith("Other-7B", l.Pick(12000)!.Name);     // slow: a smaller one, never a larger one
             Assert.NotNull(l.Pick(0)); Assert.Null(new ModelLibrary(() => []).Pick(9999));
         }
         finally { Directory.Delete(root, true); }

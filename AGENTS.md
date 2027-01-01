@@ -7,7 +7,7 @@ English writing assistant for Chinese speakers. One tray program does all checki
 |---|---|
 | `src/WriteLark.Contracts` | models, protocol, `Issue`, `Tone`, `Modes`, brand names |
 | `src/WriteLark.Core` | `Checker` (scheduling, merging), `HarperClient`, own rules for learners' errors, `SceneDetector`, `Edits` (diff, explanations, shifting), `WordBook` (dictionary), skips |
-| `src/WriteLark.Ai` | `LocalModel` (llama-server process), `Prompts`, `Assistant` (rewrite, completion, review, next), cloud providers |
+| `src/WriteLark.Ai` | `LocalModel` (llama-server process), `ModelLibrary` (finds and picks model files; `docs/MODELS.md`), `Prompts`, `Assistant` (rewrite, completion, review, next), cloud providers |
 | `src/WriteLark.App` | WPF in C# code: `Ui/`, `Bridge/` (named pipe for the browser), `Desktop/` (Word by COM, others by UI Automation, overlay, watcher), `Dev/TrialDriver` |
 | `src/WriteLark.NativeHost` | `WriteLarkHost.exe`, relay between the extension and the pipe |
 | `extension/` | Manifest V3, closed shadow root, no build step |
